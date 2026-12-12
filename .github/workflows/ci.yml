@@ -11,6 +11,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+        # 锁死两代宿主：0.2.1-rc.3（当前基线）与该代最新 0.2.2-rc.5。
+        dsh: ['0.2.1-rc.3', '0.2.2-rc.5']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,7 +21,8 @@ jobs:
       - name: install plugin deps
         # dsh-tools 0.2.1-rc.x 起 peer 面（ptc-runtime/sandbox/sandbox-policy/
         # working-directory）在 legacy-peer-deps 下不自动安装，显式补钉保持矩阵闭环。
-        run: npm install --no-save @deepseek-ai/dsh-tools@0.2.1-rc.3 @deepseek-ai/schemastery@3.18.5 @deepseek-ai/dsh-ptc-runtime@0.2.1-rc.3 @deepseek-ai/dsh-sandbox@0.2.1-rc.3 @deepseek-ai/dsh-sandbox-policy@0.2.1-rc.3 @deepseek-ai/dsh-working-directory@0.2.1-rc.3
+        # dsh-error 是 0.2.2 起 dsh-llm 新增的 peer（0.2.1 无此包），显式补钉让两代矩阵都能加载 dsh-llm。
+        run: npm install --no-save @deepseek-ai/dsh-tools@${{ matrix.dsh }} @deepseek-ai/schemastery@3.19.0 @deepseek-ai/dsh-error@0.2.2-rc.5 @deepseek-ai/dsh-ptc-runtime@${{ matrix.dsh }} @deepseek-ai/dsh-sandbox@${{ matrix.dsh }} @deepseek-ai/dsh-sandbox-policy@${{ matrix.dsh }} @deepseek-ai/dsh-working-directory@${{ matrix.dsh }}
       - name: bridge cross-plugin packages
         run: |
           mkdir -p plugins/node_modules/@dsh-external

@@ -184,9 +184,9 @@ function install() {
 	if (!fs.existsSync(runtimePlane)) {
 		log("运行时桥包安装（dsh-settings / dsh-mcp-client / schemastery）");
 		run(["npx", "-y", "pnpm", "add",
-			"@deepseek-ai/dsh-settings@^0.1.0-rc.6 || ^0.1.1-rc.0",
-			"@deepseek-ai/dsh-mcp-client@^0.1.0-rc.6 || ^0.2.0-rc.0",
-			"@deepseek-ai/schemastery@^3.18.0"], [], { cwd: PROFILE_WEB });
+			"@deepseek-ai/dsh-settings@^0.1.0-rc.6 || ^0.1.1-rc.0 || ^0.2.2-rc.5",
+			"@deepseek-ai/dsh-mcp-client@^0.1.0-rc.6 || ^0.2.0-rc.0 || ^0.2.2-rc.5",
+			"@deepseek-ai/schemastery@^3.18.0 || ^3.19.0"], [], { cwd: PROFILE_WEB });
 	}
 	// dsh-tools 绝不进 profiles/web/node_modules——loader 的 tools 行会解析到它，
 	// 旧版 peers 过不了 0.2 宿主的兼容门。装进树内 .runtime，仅供插件 bare import。
@@ -196,7 +196,7 @@ function install() {
 		fs.mkdirSync(toolsPlane, { recursive: true });
 		const pkg = path.join(toolsPlane, "package.json");
 		if (!fs.existsSync(pkg)) fs.writeFileSync(pkg, JSON.stringify({ name: "dsh-runtime-bridge", private: true }, null, "\t") + "\n");
-		run(["npx", "-y", "npm", "install", "--no-save", "--prefix", toolsPlane, "@deepseek-ai/dsh-tools@0.1.0-rc.7"], [], { cwd: MODEL_ROOT });
+		run(["npx", "-y", "npm", "install", "--no-save", "--prefix", toolsPlane, "@deepseek-ai/dsh-tools@0.2.2-rc.5"], [], { cwd: MODEL_ROOT });
 	}
 	linkPluginPeers();
 	log("安装完成");
