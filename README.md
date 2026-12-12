@@ -76,7 +76,7 @@
 把整个合集作为一个 dsh 插件安装（需 dsh web 0.1.0-rc.6+，验证于 0.2.1-rc.3 与 0.2.2-rc.5）：
 
 ```sh
-dsh plugin --profile web add github:SeaOf0/dsh-redteam-model
+dsh plugin --profile web add github:zjacai/dsh-redteam-model
 ```
 
 打开 dsh web 设置页 → **Redteam Manager**，即可：
@@ -91,7 +91,7 @@ dsh plugin --profile web add github:SeaOf0/dsh-redteam-model
 
 ### 方式二：源码一键部署 CLI
 
-获取源码任选其一：`git clone https://github.com/SeaOf0/dsh-redteam-model.git`，或仓库页 Code → Download ZIP 解压。
+获取源码任选其一：`git clone https://github.com/zjacai/dsh-redteam-model.git`，或仓库页 Code → Download ZIP 解压。
 
 ```bash
 cd dsh-redteam-model/deploy
@@ -205,6 +205,8 @@ dsh-redteam-model/
 
 感谢以下项目中的知识点，在这里向作者表达致谢：
 
+-
+https://github.com/SeaOf0/dsh-redteam-model
 - https://github.com/Just-Hack-For-Fun/Linux-INCIDENT-RESPONSE-COOKBOOK
 - https://github.com/Just-Hack-For-Fun/Windows-INCIDENT-RESPONSE-COOKBOOK
 
