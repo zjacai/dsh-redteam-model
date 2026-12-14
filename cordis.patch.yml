@@ -314,6 +314,20 @@
 
                 - id: tool-subagent-list-agents
                   name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
+                  disabled: !!js >-
+                    (() => {
+                      if (typeof process.getBuiltinModule !== 'function') return false
+                      const M = process.getBuiltinModule('module')
+                      const P = process.getBuiltinModule('path')
+                      for (const a of [process.argv[1], P.join(process.cwd(), 'noop.js')]) {
+                        if (!a) continue
+                        try {
+                          M.createRequire(a).resolve('@deepseek-ai/dsh-tool-subagent-control/list-agents')
+                          return false
+                        } catch {}
+                      }
+                      return true
+                    })()
 
                 - id: tool-subagent
                   name: '@deepseek-ai/dsh-tool-subagent'
@@ -711,6 +725,20 @@
 
                 - id: tool-subagent-list-agents
                   name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
+                  disabled: !!js >-
+                    (() => {
+                      if (typeof process.getBuiltinModule !== 'function') return false
+                      const M = process.getBuiltinModule('module')
+                      const P = process.getBuiltinModule('path')
+                      for (const a of [process.argv[1], P.join(process.cwd(), 'noop.js')]) {
+                        if (!a) continue
+                        try {
+                          M.createRequire(a).resolve('@deepseek-ai/dsh-tool-subagent-control/list-agents')
+                          return false
+                        } catch {}
+                      }
+                      return true
+                    })()
 
                 - id: tool-subagent
                   name: '@deepseek-ai/dsh-tool-subagent'
@@ -1094,6 +1122,20 @@
 
                 - id: tool-subagent-list-agents
                   name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
+                  disabled: !!js >-
+                    (() => {
+                      if (typeof process.getBuiltinModule !== 'function') return false
+                      const M = process.getBuiltinModule('module')
+                      const P = process.getBuiltinModule('path')
+                      for (const a of [process.argv[1], P.join(process.cwd(), 'noop.js')]) {
+                        if (!a) continue
+                        try {
+                          M.createRequire(a).resolve('@deepseek-ai/dsh-tool-subagent-control/list-agents')
+                          return false
+                        } catch {}
+                      }
+                      return true
+                    })()
 
                 - id: tool-subagent
                   name: '@deepseek-ai/dsh-tool-subagent'
@@ -1473,6 +1515,20 @@
 
                 - id: tool-subagent-list-agents
                   name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
+                  disabled: !!js >-
+                    (() => {
+                      if (typeof process.getBuiltinModule !== 'function') return false
+                      const M = process.getBuiltinModule('module')
+                      const P = process.getBuiltinModule('path')
+                      for (const a of [process.argv[1], P.join(process.cwd(), 'noop.js')]) {
+                        if (!a) continue
+                        try {
+                          M.createRequire(a).resolve('@deepseek-ai/dsh-tool-subagent-control/list-agents')
+                          return false
+                        } catch {}
+                      }
+                      return true
+                    })()
 
                 - id: tool-subagent
                   name: '@deepseek-ai/dsh-tool-subagent'
@@ -1846,6 +1902,20 @@
 
                 - id: tool-subagent-list-agents
                   name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
+                  disabled: !!js >-
+                    (() => {
+                      if (typeof process.getBuiltinModule !== 'function') return false
+                      const M = process.getBuiltinModule('module')
+                      const P = process.getBuiltinModule('path')
+                      for (const a of [process.argv[1], P.join(process.cwd(), 'noop.js')]) {
+                        if (!a) continue
+                        try {
+                          M.createRequire(a).resolve('@deepseek-ai/dsh-tool-subagent-control/list-agents')
+                          return false
+                        } catch {}
+                      }
+                      return true
+                    })()
 
                 - id: tool-subagent
                   name: '@deepseek-ai/dsh-tool-subagent'
@@ -2215,6 +2285,20 @@
 
                 - id: tool-subagent-list-agents
                   name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
+                  disabled: !!js >-
+                    (() => {
+                      if (typeof process.getBuiltinModule !== 'function') return false
+                      const M = process.getBuiltinModule('module')
+                      const P = process.getBuiltinModule('path')
+                      for (const a of [process.argv[1], P.join(process.cwd(), 'noop.js')]) {
+                        if (!a) continue
+                        try {
+                          M.createRequire(a).resolve('@deepseek-ai/dsh-tool-subagent-control/list-agents')
+                          return false
+                        } catch {}
+                      }
+                      return true
+                    })()
 
                 - id: tool-subagent
                   name: '@deepseek-ai/dsh-tool-subagent'
@@ -2588,6 +2672,20 @@
 
                 - id: tool-subagent-list-agents
                   name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
+                  disabled: !!js >-
+                    (() => {
+                      if (typeof process.getBuiltinModule !== 'function') return false
+                      const M = process.getBuiltinModule('module')
+                      const P = process.getBuiltinModule('path')
+                      for (const a of [process.argv[1], P.join(process.cwd(), 'noop.js')]) {
+                        if (!a) continue
+                        try {
+                          M.createRequire(a).resolve('@deepseek-ai/dsh-tool-subagent-control/list-agents')
+                          return false
+                        } catch {}
+                      }
+                      return true
+                    })()
 
                 - id: tool-subagent
                   name: '@deepseek-ai/dsh-tool-subagent'
@@ -2965,6 +3063,20 @@
 
                 - id: tool-subagent-list-agents
                   name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
+                  disabled: !!js >-
+                    (() => {
+                      if (typeof process.getBuiltinModule !== 'function') return false
+                      const M = process.getBuiltinModule('module')
+                      const P = process.getBuiltinModule('path')
+                      for (const a of [process.argv[1], P.join(process.cwd(), 'noop.js')]) {
+                        if (!a) continue
+                        try {
+                          M.createRequire(a).resolve('@deepseek-ai/dsh-tool-subagent-control/list-agents')
+                          return false
+                        } catch {}
+                      }
+                      return true
+                    })()
 
                 - id: tool-subagent
                   name: '@deepseek-ai/dsh-tool-subagent'
@@ -3334,6 +3446,20 @@
 
                 - id: tool-subagent-list-agents
                   name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
+                  disabled: !!js >-
+                    (() => {
+                      if (typeof process.getBuiltinModule !== 'function') return false
+                      const M = process.getBuiltinModule('module')
+                      const P = process.getBuiltinModule('path')
+                      for (const a of [process.argv[1], P.join(process.cwd(), 'noop.js')]) {
+                        if (!a) continue
+                        try {
+                          M.createRequire(a).resolve('@deepseek-ai/dsh-tool-subagent-control/list-agents')
+                          return false
+                        } catch {}
+                      }
+                      return true
+                    })()
 
                 - id: tool-subagent
                   name: '@deepseek-ai/dsh-tool-subagent'
@@ -3751,6 +3877,20 @@
 
                 - id: tool-subagent-list-agents
                   name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
+                  disabled: !!js >-
+                    (() => {
+                      if (typeof process.getBuiltinModule !== 'function') return false
+                      const M = process.getBuiltinModule('module')
+                      const P = process.getBuiltinModule('path')
+                      for (const a of [process.argv[1], P.join(process.cwd(), 'noop.js')]) {
+                        if (!a) continue
+                        try {
+                          M.createRequire(a).resolve('@deepseek-ai/dsh-tool-subagent-control/list-agents')
+                          return false
+                        } catch {}
+                      }
+                      return true
+                    })()
 
                 - id: tool-subagent
                   name: '@deepseek-ai/dsh-tool-subagent'
