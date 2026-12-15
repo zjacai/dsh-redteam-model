@@ -179,19 +179,38 @@
 - id: skill-filesystem
   name: '@deepseek-ai/dsh-skill-filesystem'
   config:
-    customSkillDirs:
-      - !!js "process.getBuiltinModule('node:url').fileURLToPath(new URL('skills/', baseUrl))"
-      - !!js "process.getBuiltinModule('node:url').fileURLToPath(new URL('../pentest/skills/', baseUrl))"
-      - !!js "process.getBuiltinModule('node:url').fileURLToPath(new URL('../code-audit/skills/', baseUrl))"
-      - !!js "process.getBuiltinModule('node:url').fileURLToPath(new URL('../binary-analysis/skills/', baseUrl))"
-      - !!js "process.getBuiltinModule('node:url').fileURLToPath(new URL('../attack-defense/skills/', baseUrl))"
-      - !!js "process.getBuiltinModule('node:url').fileURLToPath(new URL('../av-evasion/skills/', baseUrl))"
-      - !!js "process.getBuiltinModule('node:url').fileURLToPath(new URL('../redteam/skills/', baseUrl))"
-      - !!js "process.getBuiltinModule('node:url').fileURLToPath(new URL('../cloud-security/skills/', baseUrl))"
-      - !!js "process.getBuiltinModule('node:url').fileURLToPath(new URL('../ctf-solver/skills/', baseUrl))"
-      - !!js "process.getBuiltinModule('node:url').fileURLToPath(new URL('../asset-mapping/skills/', baseUrl))"
-      - !!js "(() => { try { const f = process.getBuiltinModule('node:fs'); const u = process.getBuiltinModule('node:url'); const d = f.realpathSync(u.fileURLToPath(new URL('.', baseUrl))); return u.fileURLToPath(new URL('../../shared/skills/', u.pathToFileURL(d + '/'))); } catch { return '' } })()"
-
+    customSkillDirs: !!js >-
+      (() => {
+        const u = process.getBuiltinModule('node:url')
+        const P = process.getBuiltinModule('node:path')
+        const f = process.getBuiltinModule('node:fs')
+        const dirs = []
+        const push = (dir) => {
+          try {
+            if (f.existsSync(dir) && f.statSync(dir).isDirectory()) dirs.push(dir)
+          } catch {}
+        }
+        const raw = String(baseUrl)
+        const base = raw.startsWith('file:') ? u.fileURLToPath(raw) : P.resolve(raw)
+        const roots = [P.join(base, 'node_modules', '@dsh-external', 'dsh-redteam-model'), base, P.resolve(base, '..', '..')]
+        for (const root of roots) {
+          try {
+            const modes = P.join(root, 'modes')
+            if (!f.existsSync(modes)) continue
+            for (const name of f.readdirSync(modes)) push(P.join(modes, name, 'skills'))
+            push(P.join(root, 'shared', 'skills'))
+            if (dirs.length > 0) return dirs
+          } catch {}
+        }
+        try {
+          push(P.join(base, 'skills'))
+          for (const name of f.readdirSync(P.dirname(base))) {
+            if (name !== P.basename(base)) push(P.join(P.dirname(base), name, 'skills'))
+          }
+          push(P.join(f.realpathSync(base), '..', '..', 'shared', 'skills'))
+        } catch {}
+        return dirs
+      })()
 - id: tool-skill
   name: '@deepseek-ai/dsh-tool-skill'
 
