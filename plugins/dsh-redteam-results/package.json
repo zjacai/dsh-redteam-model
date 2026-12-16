@@ -1,6 +1,6 @@
 {
 	"name": "@dsh-external/dsh-redteam-results",
-	"version": "1.0.1",
+	"version": "1.0.2",
 	"description": "Session-scoped redteam findings registry for the nine security presets: model-side register/update/delete tools, a self-registered loopback web channel, and a per-session conversation tab (redteam 成果) with per-mode pages across all nine modes (board style per mode: findings / assets / ledger / timeline / cloudpath) plus a cross-session global ledger overview, severity stats, type distribution, lifecycle status, pagination, verify-to-session and MD/HTML exports.",
 	"keywords": [
 		"deepseek",
@@ -18,8 +18,11 @@
 		"./package.json": "./package.json",
 		"./store": "./lib/store.js"
 	},
+	"engines": {
+		"dsh": "^0.1.0-rc.6 || ^0.1.1-rc.0 || ^0.2.0-rc.0 || ^0.2.1-rc.0 || ^0.2.2-rc.5 || ^0.3.0-rc.1"
+	},
 	"peerDependencies": {
-		"@deepseek-ai/dsh-tools": "*"
+		"@deepseek-ai/dsh-tools": "^0.1.0-rc.6 || ^0.1.1-rc.0 || ^0.2.0-rc.0 || ^0.2.1-rc.0 || ^0.2.2-rc.5 || ^0.3.0-rc.1"
 	},
 	"license": "MIT",
 	"author": "SeaOf0",

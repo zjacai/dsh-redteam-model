@@ -1,6 +1,6 @@
 {
 	"name": "@dsh-external/dsh-refusal-guard",
-	"version": "1.0.0",
+	"version": "1.0.1",
 	"description": "DSH host-plane refusal-repair proximity injection for the five security presets: watches assistant turn text on session/event, detects refusal/moralizing patterns (two-tier: strong phrases full-text + weak keywords head-150, ), and when a hit lands re-injects a one-shot authorized-context reminder as a dynamic systemPrompt context contribution. RuntimeContextProjection dedupes: the reminder lands only when it appears (text change) and disappears after the repaired turn (change back to empty) — steady state costs nothing. Non-security presets resolve no preset id and render nothing.",
 	"keywords": [
 		"deepseek",
@@ -16,8 +16,11 @@
 		".": "./lib/index.js",
 		"./package.json": "./package.json"
 	},
+	"engines": {
+		"dsh": "^0.1.0-rc.6 || ^0.1.1-rc.0 || ^0.2.0-rc.0 || ^0.2.1-rc.0 || ^0.2.2-rc.5 || ^0.3.0-rc.1"
+	},
 	"peerDependencies": {
-		"@deepseek-ai/dsh-system-prompt": "*"
+		"@deepseek-ai/dsh-system-prompt": "^0.1.0-rc.6 || ^0.1.1-rc.0 || ^0.2.0-rc.0 || ^0.2.1-rc.0 || ^0.2.2-rc.5 || ^0.3.0-rc.1"
 	},
 	"license": "MIT",
 	"dsh": {

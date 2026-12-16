@@ -1,6 +1,6 @@
 {
 	"name": "@dsh-external/dsh-semgrep-audit",
-	"version": "1.0.0",
+	"version": "1.0.1",
 	"description": "DSH semgrep wrapper plugin (preset-plane, code-audit): local semgrep as a model tool with the preset's offline rule sets (java 402 built-in + php + oss 1080 auto-located), evidence-index landing, dual-writes hits to scan-reconcile.md/.csv as pending rows (hit != vuln — reconcile via register sourceOrigin), metrics off, local binary only — never auto-installs.",
 	"keywords": [
 		"deepseek",
@@ -16,8 +16,11 @@
 		".": "./lib/index.js",
 		"./package.json": "./package.json"
 	},
+	"engines": {
+		"dsh": "^0.1.0-rc.6 || ^0.1.1-rc.0 || ^0.2.0-rc.0 || ^0.2.1-rc.0 || ^0.2.2-rc.5 || ^0.3.0-rc.1"
+	},
 	"peerDependencies": {
-		"@deepseek-ai/dsh-tools": "*"
+		"@deepseek-ai/dsh-tools": "^0.1.0-rc.6 || ^0.1.1-rc.0 || ^0.2.0-rc.0 || ^0.2.1-rc.0 || ^0.2.2-rc.5 || ^0.3.0-rc.1"
 	},
 	"author": "SeaOf0",
 	"repository": {

@@ -1,6 +1,6 @@
 {
 	"name": "@dsh-external/dsh-session-pulse",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Session status panel for the nine security presets: header progress chip (task-list projection with completion bar), subagent chip with a right-side subagent directory drawer (running/finished groups, click a name to open that subagent session), and a left-center prompt rail listing user prompts with hover preview and click-to-locate on the chat anchor.",
 	"keywords": [
 		"deepseek",
@@ -17,8 +17,11 @@
 		"./package.json": "./package.json",
 		"./pulse": "./lib/pulse.js"
 	},
+	"engines": {
+		"dsh": "^0.1.0-rc.6 || ^0.1.1-rc.0 || ^0.2.0-rc.0 || ^0.2.1-rc.0 || ^0.2.2-rc.5 || ^0.3.0-rc.1"
+	},
 	"peerDependencies": {
-		"@deepseek-ai/dsh-tools": "*"
+		"@deepseek-ai/dsh-tools": "^0.1.0-rc.6 || ^0.1.1-rc.0 || ^0.2.0-rc.0 || ^0.2.1-rc.0 || ^0.2.2-rc.5 || ^0.3.0-rc.1"
 	},
 	"license": "MIT",
 	"author": "SeaOf0",

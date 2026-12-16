@@ -1,6 +1,6 @@
 {
 	"name": "@dsh-external/dsh-trace-vault",
-	"version": "0.3.0",
+	"version": "0.3.1",
 	"description": "Process vault for the nine security presets: zero-touch capture of every tool call (tool/call + tool/result paired by callId) into a local SQLite store with outcome classification (ok / blocked / error), plus model-side trace_search / trace_get / trace_recent tools — cross-compaction process memory and the failure-attribution data plane. Security-mode sessions only; capture never intercepts or rewrites; stored text is capped (index, not archive). Adds the failure-attribution envelope: a systemPrompt context block renders a blocked-aggregation hint (403/WAF/429 cluster) per assembly, change-only delivery, security modes only. v0.2.1: result text extraction handles the real pipeline nested tool-result blocks (text lives in the inner content array), found by live-model probing.",
 	"keywords": [
 		"deepseek",
@@ -16,9 +16,12 @@
 		".": "./lib/index.js",
 		"./package.json": "./package.json"
 	},
+	"engines": {
+		"dsh": "^0.1.0-rc.6 || ^0.1.1-rc.0 || ^0.2.0-rc.0 || ^0.2.1-rc.0 || ^0.2.2-rc.5 || ^0.3.0-rc.1"
+	},
 	"peerDependencies": {
-		"@deepseek-ai/dsh-tools": "*",
-		"@deepseek-ai/dsh-agent-presets": "*"
+		"@deepseek-ai/dsh-tools": "^0.1.0-rc.6 || ^0.1.1-rc.0 || ^0.2.0-rc.0 || ^0.2.1-rc.0 || ^0.2.2-rc.5 || ^0.3.0-rc.1",
+		"@deepseek-ai/dsh-agent-presets": "^0.1.0-rc.6 || ^0.1.1-rc.0 || ^0.2.0-rc.0 || ^0.2.1-rc.0 || ^0.2.2-rc.5 || ^0.3.0-rc.1"
 	},
 	"license": "MIT",
 	"author": "SeaOf0",

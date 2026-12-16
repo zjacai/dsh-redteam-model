@@ -1,6 +1,6 @@
 {
 	"name": "@dsh-external/dsh-hunter",
-	"version": "1.0.0",
+	"version": "1.0.1",
 	"description": "DSH hunter plugin: FOFA / Hunter(qianxin) / Quake(360) aggregated asset search with unified DSL → per-platform syntax conversion, quota-aware pagination/export, API-key settings panel, and the code-audit live-verification pipeline (L0 fingerprint check on internet assets, L1 minimal-impact EXP only on user-authorized assets).",
 	"keywords": [
 		"deepseek",
@@ -19,8 +19,11 @@
 		"./client": "./lib/client.js",
 		"./package.json": "./package.json"
 	},
+	"engines": {
+		"dsh": "^0.1.0-rc.6 || ^0.1.1-rc.0 || ^0.2.0-rc.0 || ^0.2.1-rc.0 || ^0.2.2-rc.5 || ^0.3.0-rc.1"
+	},
 	"peerDependencies": {
-		"@deepseek-ai/dsh-tools": "*",
+		"@deepseek-ai/dsh-tools": "^0.1.0-rc.6 || ^0.1.1-rc.0 || ^0.2.0-rc.0 || ^0.2.1-rc.0 || ^0.2.2-rc.5 || ^0.3.0-rc.1",
 		"@dsh-external/dsh-redteam-results": "*"
 	},
 	"license": "MIT",

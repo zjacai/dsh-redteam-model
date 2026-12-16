@@ -1,6 +1,6 @@
 {
 	"name": "@dsh-external/dsh-scanner-tools",
-	"version": "1.0.0",
+	"version": "1.0.1",
 	"description": "DSH scanner-wrapper plugin (preset-plane, pentest/attack-defense): nuclei/httpx/ffuf as model tools with built-in rate discipline (conservative defaults, audited overrides), evidence-index landing, nuclei-hits→scan-reconcile pending rows, and assets.md registration enforcement for active scans (防盲打). Local binaries only — never auto-installs; MCP/install-request fallback hints built in.",
 	"keywords": [
 		"deepseek",
@@ -16,8 +16,11 @@
 		".": "./lib/index.js",
 		"./package.json": "./package.json"
 	},
+	"engines": {
+		"dsh": "^0.1.0-rc.6 || ^0.1.1-rc.0 || ^0.2.0-rc.0 || ^0.2.1-rc.0 || ^0.2.2-rc.5 || ^0.3.0-rc.1"
+	},
 	"peerDependencies": {
-		"@deepseek-ai/dsh-tools": "*"
+		"@deepseek-ai/dsh-tools": "^0.1.0-rc.6 || ^0.1.1-rc.0 || ^0.2.0-rc.0 || ^0.2.1-rc.0 || ^0.2.2-rc.5 || ^0.3.0-rc.1"
 	},
 	"author": "SeaOf0",
 	"repository": {
