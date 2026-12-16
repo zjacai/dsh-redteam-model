@@ -11,8 +11,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        # 锁死两代宿主：0.2.1-rc.3（当前基线）与该代最新 0.2.2-rc.5。
-        dsh: ['0.2.1-rc.3', '0.2.2-rc.5']
+        # 锁死三代宿主：0.2.1-rc.3、0.2.2-rc.5 与 0.3.0-rc.2。
+        dsh: ['0.2.1-rc.3', '0.2.2-rc.5', '0.3.0-rc.2']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,7 +22,15 @@ jobs:
         # dsh-tools 0.2.1-rc.x 起 peer 面（ptc-runtime/sandbox/sandbox-policy/
         # working-directory）在 legacy-peer-deps 下不自动安装，显式补钉保持矩阵闭环。
         # dsh-error 是 0.2.2 起 dsh-llm 新增的 peer（0.2.1 无此包），显式补钉让两代矩阵都能加载 dsh-llm。
-        run: npm install --no-save @deepseek-ai/dsh-tools@${{ matrix.dsh }} @deepseek-ai/schemastery@3.19.0 @deepseek-ai/dsh-error@0.2.2-rc.5 @deepseek-ai/dsh-ptc-runtime@${{ matrix.dsh }} @deepseek-ai/dsh-sandbox@${{ matrix.dsh }} @deepseek-ai/dsh-sandbox-policy@${{ matrix.dsh }} @deepseek-ai/dsh-working-directory@${{ matrix.dsh }}
+        run: |
+          if [ "${{ matrix.dsh }}" = "0.3.0-rc.2" ]; then
+            DSH_ERROR=0.3.0-rc.2
+            SCHEMASTERY=3.20.0
+          else
+            DSH_ERROR=0.2.2-rc.5
+            SCHEMASTERY=3.19.0
+          fi
+          npm install --no-save @deepseek-ai/dsh-tools@${{ matrix.dsh }} @deepseek-ai/schemastery@$SCHEMASTERY @deepseek-ai/dsh-error@$DSH_ERROR @deepseek-ai/dsh-ptc-runtime@${{ matrix.dsh }} @deepseek-ai/dsh-sandbox@${{ matrix.dsh }} @deepseek-ai/dsh-sandbox-policy@${{ matrix.dsh }} @deepseek-ai/dsh-working-directory@${{ matrix.dsh }}
       - name: bridge cross-plugin packages
         run: |
           mkdir -p plugins/node_modules/@dsh-external

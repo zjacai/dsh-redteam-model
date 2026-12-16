@@ -70,6 +70,22 @@ function existsAny(p) { try { fs.lstatSync(p); return true; } catch { return fal
 
 // 插件 bare 导入的 peer 包（@deepseek-ai/dsh-tools / schemastery）在新环境无法从
 // bundle 物理位置向上解析——链接到运行时安装的 profiles/node_modules 桥接。
+function detectDshRuntimeVersion() {
+	const candidates = [
+		path.join(DSH_HOME, "profiles", "web", "node_modules", "@deepseek-ai", "dsh-mcp-client", "package.json"),
+		path.join(DSH_HOME, "profiles", "node_modules", "@deepseek-ai", "dsh-mcp-client", "package.json"),
+		path.join(DSH_HOME, "profiles", "web", "node_modules", "@deepseek-ai", "dsh-settings", "package.json"),
+		path.join(DSH_HOME, "profiles", "node_modules", "@deepseek-ai", "dsh-settings", "package.json")
+	];
+	for (const file of candidates) {
+		try {
+			const version = JSON.parse(fs.readFileSync(file, "utf8")).version;
+			if (typeof version === "string" && version) return version;
+		} catch { /* 继续探测下一处 */ }
+	}
+	return null;
+}
+
 function linkPluginPeers() {
 	// 把运行时全部 @deepseek-ai/* 桥接进 plugins/node_modules——插件的 bare 导入
 	// （dsh-tools / schemastery / dsh-settings / dsh-mcp-client …）在新环境无法从
@@ -184,9 +200,9 @@ function install() {
 	if (!fs.existsSync(runtimePlane)) {
 		log("运行时桥包安装（dsh-settings / dsh-mcp-client / schemastery）");
 		run(["npx", "-y", "pnpm", "add",
-			"@deepseek-ai/dsh-settings@^0.1.0-rc.6 || ^0.1.1-rc.0 || ^0.2.2-rc.5",
-			"@deepseek-ai/dsh-mcp-client@^0.1.0-rc.6 || ^0.2.0-rc.0 || ^0.2.2-rc.5",
-			"@deepseek-ai/schemastery@^3.18.0 || ^3.19.0"], [], { cwd: PROFILE_WEB });
+			"@deepseek-ai/dsh-settings@^0.1.0-rc.6 || ^0.1.1-rc.0 || ^0.2.2-rc.5 || ^0.3.0-rc.2",
+			"@deepseek-ai/dsh-mcp-client@^0.1.0-rc.6 || ^0.2.0-rc.0 || ^0.2.2-rc.5 || ^0.3.0-rc.2",
+			"@deepseek-ai/schemastery@^3.18.0 || ^3.19.0 || ^3.20.0"], [], { cwd: PROFILE_WEB });
 	}
 	// dsh-tools 绝不进 profiles/web/node_modules——loader 的 tools 行会解析到它，
 	// 旧版 peers 过不了 0.2 宿主的兼容门。装进树内 .runtime，仅供插件 bare import。
@@ -196,7 +212,8 @@ function install() {
 		fs.mkdirSync(toolsPlane, { recursive: true });
 		const pkg = path.join(toolsPlane, "package.json");
 		if (!fs.existsSync(pkg)) fs.writeFileSync(pkg, JSON.stringify({ name: "dsh-runtime-bridge", private: true }, null, "\t") + "\n");
-		run(["npx", "-y", "npm", "install", "--no-save", "--prefix", toolsPlane, "@deepseek-ai/dsh-tools@0.2.2-rc.5"], [], { cwd: MODEL_ROOT });
+		const dshVersion = process.env.DSH_VERSION || detectDshRuntimeVersion() || "0.3.0-rc.2";
+		run(["npx", "-y", "npm", "install", "--no-save", "--prefix", toolsPlane, `@deepseek-ai/dsh-tools@${dshVersion}`], [], { cwd: MODEL_ROOT });
 	}
 	linkPluginPeers();
 	log("安装完成");

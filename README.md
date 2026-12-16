@@ -69,11 +69,11 @@
 
 ## 安装
 
-前置 Node.js 版本随宿主而定：dsh `0.2.1-rc.3` 需 **Node.js >= 22**；dsh `0.2.2-rc.5` 的宿主 CLI 声明 **Node.js >= 24.9**（`engines` 硬约束，低于此版本 `dsh web` 会在 engine 检查处报错）。无需预装 pnpm/dsh（经 npx 拉起）；bash/python 非必需。
+前置 Node.js 版本随宿主而定：dsh `0.2.1-rc.3` 需 **Node.js >= 22**；dsh `0.2.2-rc.5` 的宿主 CLI 声明 **Node.js >= 24.9**；dsh `0.3.0-rc.2` 的宿主 CLI 声明 **Node.js >= 24.22.3**（`engines` 硬约束，低于此版本 `dsh web` 会在 engine 检查处报错）。无需预装 pnpm/dsh（经 npx 拉起）；bash/python 非必需。
 
 ### 方式一：设置页管理台（推荐）
 
-把整个合集作为一个 dsh 插件安装（需 dsh web 0.1.0-rc.6+，验证于 0.2.1-rc.3 与 0.2.2-rc.5）：
+把整个合集作为一个 dsh 插件安装（需 dsh web 0.1.0-rc.6+，验证于 0.2.1-rc.3、0.2.2-rc.5 与 0.3.0-rc.2）：
 
 ```sh
 dsh plugin --profile web add github:zjacai/dsh-redteam-model
