@@ -79,6 +79,8 @@
 dsh plugin --profile web add github:zjacai/dsh-redteam-model
 ```
 
+> 管理台里 `dsh-scanner-tools` / `dsh-semgrep-audit` 显示「已安装，未生效」属正常：它们是预设平面插件，只在 `pentest` / `attack-defense` / `cloud-security` / `ctf-solver` / `asset-mapping` / `code-audit` 模式会话内挂载，不作为宿主级插件全局启用。
+
 打开 dsh web 设置页 → **Redteam Manager**，即可：
 
 - 一键部署十个安全模式（空目录使用整体链接；已有实体 `.agent-presets` 时写入管理器持有的实体副本），也可在模式页一键卸载全部模式（只移除整体链接或管理器持有的实体副本，自带的无关预设与源码树不动）；

@@ -185,6 +185,7 @@ function patchProfile() {
 	}
 	fs.writeFileSync(pj, JSON.stringify(d, null, 2));
 	log(`package.json 完成（${changed} 项变更${changed ? "" : "，已是最新"}）`);
+	log("提示：dsh-scanner-tools / dsh-semgrep-audit 只在对应预设内挂载，宿主插件列表显示未启用属正常");
 }
 
 function install() {
