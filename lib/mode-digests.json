@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "modes": {
-    "asset-mapping": "sha256:705bfbc939e370c83ee50e86473b3edfc5e794a3ff62bd66ce6b48a224a10ff9",
-    "attack-defense": "sha256:32a158290431f44f099f1a88d4bbdf8508add4008277b4283a08db0f71f1b5be",
+    "asset-mapping": "sha256:004d72ebc442c63db3e51a2df912fef14d58cbc815ce66f840af0de07b3cc7be",
+    "attack-defense": "sha256:8c04e045b8e3ff08c0a95da5ea00e14ec8da9418efce2ba3584d7859f83f99c3",
     "av-evasion": "sha256:3ba9ad7b6f04e4579a19c02b7f8d5ba7004b70009a868ba9112cd63c7fb8758b",
     "binary-analysis": "sha256:034e434993fe48952754981efa87403ba3ddef92fbe923d774dbcdebc551661c",
-    "cloud-security": "sha256:bb0db0604d2d338615a48f79506d9b81f286b752195705ce1a7346bf625feceb",
-    "code-audit": "sha256:a43d09f4e101c44161f8be52b3e0da14f316517dfd27e82043c235f25112cd60",
-    "ctf-solver": "sha256:9bda8562bdaab66bfd006cdc176d1d04a6b140c38b3ec1794a6d9b8f783a6894",
+    "cloud-security": "sha256:5a292b259e835dd454bc670c4e8e0942b00b393c7ae4187c0ecf8de5d672648c",
+    "code-audit": "sha256:596c3cc754600961332e71bd335cf0897b07530ff16f74c042fdb902b1ff8e9a",
+    "ctf-solver": "sha256:db93d7670a4f6014beeb904857cb7e742717b8a2af12cd99e67b9b6cb4506c70",
     "incident-response": "sha256:a77f60984ca1c226fe4e6c297c103f39e680580a99c408b1bc256ce83e0df16c",
-    "pentest": "sha256:9436a546ee1375bc9d9be050adb0bb97be45173eaac785d3ac728a4114aafdc0",
+    "pentest": "sha256:957d45e340fdc5d7d008b8842085b5a64f752043215ea589d9fb780e587696fa",
     "redteam": "sha256:aeede5ba78d1074675b4b29aed0fb021e6ce1a007eece8b9e58ca5b401373b0b"
   }
 }

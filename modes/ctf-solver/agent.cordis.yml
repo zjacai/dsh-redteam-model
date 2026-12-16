@@ -391,4 +391,26 @@
 # 仅用检测到的本机工具，缺装走三级兜底提示，绝不自动安装)
 - id: tool-scanner
   name: '@dsh-external/dsh-scanner-tools'
+  disabled: !!js >-
+    (() => {
+      if (typeof process.getBuiltinModule !== 'function') return false
+      const M = process.getBuiltinModule('node:module')
+      const u = process.getBuiltinModule('node:url')
+      const f = process.getBuiltinModule('node:fs')
+      const P = process.getBuiltinModule('node:path')
+      const os = process.getBuiltinModule('node:os')
+      const dirs = []
+      try { const raw = typeof baseUrl === 'string' ? baseUrl : ''; if (raw.startsWith('file:')) dirs.push(u.fileURLToPath(raw)) } catch {}
+      try { dirs.push(process.cwd()) } catch {}
+      try { if (Array.isArray(process.argv) && typeof process.argv[1] === 'string') dirs.push(P.dirname(process.argv[1])) } catch {}
+      const homes = []
+      try { if (process.env.DSH_HOME) homes.push(process.env.DSH_HOME); homes.push(P.join(os.homedir(), '.dsh')) } catch {}
+      for (const home of homes) {
+        try { for (const name of f.readdirSync(P.join(home, 'profiles'))) dirs.push(P.join(home, 'profiles', name)) } catch {}
+      }
+      for (const dir of dirs) {
+        try { M.createRequire(P.join(dir, 'noop.js')).resolve('@dsh-external/dsh-scanner-tools'); return false } catch {}
+      }
+      return true
+    })()
 

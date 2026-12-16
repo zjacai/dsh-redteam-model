@@ -18,6 +18,18 @@ await build({
   external: ['@deepseek-ai/*'],
 })
 
+// Boot-order preload: a tiny host row that runs the preset-plane link
+// heal at module evaluation, before the preset rows import their plugins.
+await build({
+  entryPoints: ['src/preload.ts'],
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  target: 'node22',
+  outfile: 'lib/preload.js',
+  external: ['@deepseek-ai/*'],
+})
+
 // Web client bundle: react and the UI primitives come from the host module
 // loader; only our own settings section code is bundled.
 await build({

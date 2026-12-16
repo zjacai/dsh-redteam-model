@@ -8,6 +8,9 @@
 # `plugins` list embeds that mode's agent.cordis.yml verbatim (comments and
 # !!js expressions preserved); preset.yml supplies the roster name/description.
 - insert:
+    - id: dsh-redteam-model-preload
+      name: '@dsh-external/dsh-redteam-model/preload'
+- insert:
     - id: dsh-redteam-model
       name: '@dsh-external/dsh-redteam-model'
 - insert:
@@ -848,6 +851,28 @@
             # 仅用检测到的本机工具，缺装走三级兜底提示，绝不自动安装)
             - id: tool-scanner
               name: '@dsh-external/dsh-scanner-tools'
+              disabled: !!js >-
+                (() => {
+                  if (typeof process.getBuiltinModule !== 'function') return false
+                  const M = process.getBuiltinModule('node:module')
+                  const u = process.getBuiltinModule('node:url')
+                  const f = process.getBuiltinModule('node:fs')
+                  const P = process.getBuiltinModule('node:path')
+                  const os = process.getBuiltinModule('node:os')
+                  const dirs = []
+                  try { const raw = typeof baseUrl === 'string' ? baseUrl : ''; if (raw.startsWith('file:')) dirs.push(u.fileURLToPath(raw)) } catch {}
+                  try { dirs.push(process.cwd()) } catch {}
+                  try { if (Array.isArray(process.argv) && typeof process.argv[1] === 'string') dirs.push(P.dirname(process.argv[1])) } catch {}
+                  const homes = []
+                  try { if (process.env.DSH_HOME) homes.push(process.env.DSH_HOME); homes.push(P.join(os.homedir(), '.dsh')) } catch {}
+                  for (const home of homes) {
+                    try { for (const name of f.readdirSync(P.join(home, 'profiles'))) dirs.push(P.join(home, 'profiles', name)) } catch {}
+                  }
+                  for (const dir of dirs) {
+                    try { M.createRequire(P.join(dir, 'noop.js')).resolve('@dsh-external/dsh-scanner-tools'); return false } catch {}
+                  }
+                  return true
+                })()
 - insert:
     - id: preset-code-audit
       name: '@deepseek-ai/dsh-agent-preset'
@@ -1264,6 +1289,28 @@
             # 命中对账双写 md/csv 内置；仅用检测到的本机 semgrep，缺装走三级兜底提示，绝不自动安装)
             - id: tool-semgrep
               name: '@dsh-external/dsh-semgrep-audit'
+              disabled: !!js >-
+                (() => {
+                  if (typeof process.getBuiltinModule !== 'function') return false
+                  const M = process.getBuiltinModule('node:module')
+                  const u = process.getBuiltinModule('node:url')
+                  const f = process.getBuiltinModule('node:fs')
+                  const P = process.getBuiltinModule('node:path')
+                  const os = process.getBuiltinModule('node:os')
+                  const dirs = []
+                  try { const raw = typeof baseUrl === 'string' ? baseUrl : ''; if (raw.startsWith('file:')) dirs.push(u.fileURLToPath(raw)) } catch {}
+                  try { dirs.push(process.cwd()) } catch {}
+                  try { if (Array.isArray(process.argv) && typeof process.argv[1] === 'string') dirs.push(P.dirname(process.argv[1])) } catch {}
+                  const homes = []
+                  try { if (process.env.DSH_HOME) homes.push(process.env.DSH_HOME); homes.push(P.join(os.homedir(), '.dsh')) } catch {}
+                  for (const home of homes) {
+                    try { for (const name of f.readdirSync(P.join(home, 'profiles'))) dirs.push(P.join(home, 'profiles', name)) } catch {}
+                  }
+                  for (const dir of dirs) {
+                    try { M.createRequire(P.join(dir, 'noop.js')).resolve('@dsh-external/dsh-semgrep-audit'); return false } catch {}
+                  }
+                  return true
+                })()
 - insert:
     - id: preset-binary-analysis
       name: '@deepseek-ai/dsh-agent-preset'
@@ -2082,6 +2129,28 @@
             # 仅用检测到的本机工具，缺装走三级兜底提示，绝不自动安装)
             - id: tool-scanner
               name: '@dsh-external/dsh-scanner-tools'
+              disabled: !!js >-
+                (() => {
+                  if (typeof process.getBuiltinModule !== 'function') return false
+                  const M = process.getBuiltinModule('node:module')
+                  const u = process.getBuiltinModule('node:url')
+                  const f = process.getBuiltinModule('node:fs')
+                  const P = process.getBuiltinModule('node:path')
+                  const os = process.getBuiltinModule('node:os')
+                  const dirs = []
+                  try { const raw = typeof baseUrl === 'string' ? baseUrl : ''; if (raw.startsWith('file:')) dirs.push(u.fileURLToPath(raw)) } catch {}
+                  try { dirs.push(process.cwd()) } catch {}
+                  try { if (Array.isArray(process.argv) && typeof process.argv[1] === 'string') dirs.push(P.dirname(process.argv[1])) } catch {}
+                  const homes = []
+                  try { if (process.env.DSH_HOME) homes.push(process.env.DSH_HOME); homes.push(P.join(os.homedir(), '.dsh')) } catch {}
+                  for (const home of homes) {
+                    try { for (const name of f.readdirSync(P.join(home, 'profiles'))) dirs.push(P.join(home, 'profiles', name)) } catch {}
+                  }
+                  for (const dir of dirs) {
+                    try { M.createRequire(P.join(dir, 'noop.js')).resolve('@dsh-external/dsh-scanner-tools'); return false } catch {}
+                  }
+                  return true
+                })()
 - insert:
     - id: preset-av-evasion
       name: '@deepseek-ai/dsh-agent-preset'
@@ -3300,6 +3369,28 @@
             # 仅用检测到的本机工具，缺装走三级兜底提示，绝不自动安装)
             - id: tool-scanner
               name: '@dsh-external/dsh-scanner-tools'
+              disabled: !!js >-
+                (() => {
+                  if (typeof process.getBuiltinModule !== 'function') return false
+                  const M = process.getBuiltinModule('node:module')
+                  const u = process.getBuiltinModule('node:url')
+                  const f = process.getBuiltinModule('node:fs')
+                  const P = process.getBuiltinModule('node:path')
+                  const os = process.getBuiltinModule('node:os')
+                  const dirs = []
+                  try { const raw = typeof baseUrl === 'string' ? baseUrl : ''; if (raw.startsWith('file:')) dirs.push(u.fileURLToPath(raw)) } catch {}
+                  try { dirs.push(process.cwd()) } catch {}
+                  try { if (Array.isArray(process.argv) && typeof process.argv[1] === 'string') dirs.push(P.dirname(process.argv[1])) } catch {}
+                  const homes = []
+                  try { if (process.env.DSH_HOME) homes.push(process.env.DSH_HOME); homes.push(P.join(os.homedir(), '.dsh')) } catch {}
+                  for (const home of homes) {
+                    try { for (const name of f.readdirSync(P.join(home, 'profiles'))) dirs.push(P.join(home, 'profiles', name)) } catch {}
+                  }
+                  for (const dir of dirs) {
+                    try { M.createRequire(P.join(dir, 'noop.js')).resolve('@dsh-external/dsh-scanner-tools'); return false } catch {}
+                  }
+                  return true
+                })()
 - insert:
     - id: preset-ctf-solver
       name: '@deepseek-ai/dsh-agent-preset'
@@ -3702,6 +3793,28 @@
             # 仅用检测到的本机工具，缺装走三级兜底提示，绝不自动安装)
             - id: tool-scanner
               name: '@dsh-external/dsh-scanner-tools'
+              disabled: !!js >-
+                (() => {
+                  if (typeof process.getBuiltinModule !== 'function') return false
+                  const M = process.getBuiltinModule('node:module')
+                  const u = process.getBuiltinModule('node:url')
+                  const f = process.getBuiltinModule('node:fs')
+                  const P = process.getBuiltinModule('node:path')
+                  const os = process.getBuiltinModule('node:os')
+                  const dirs = []
+                  try { const raw = typeof baseUrl === 'string' ? baseUrl : ''; if (raw.startsWith('file:')) dirs.push(u.fileURLToPath(raw)) } catch {}
+                  try { dirs.push(process.cwd()) } catch {}
+                  try { if (Array.isArray(process.argv) && typeof process.argv[1] === 'string') dirs.push(P.dirname(process.argv[1])) } catch {}
+                  const homes = []
+                  try { if (process.env.DSH_HOME) homes.push(process.env.DSH_HOME); homes.push(P.join(os.homedir(), '.dsh')) } catch {}
+                  for (const home of homes) {
+                    try { for (const name of f.readdirSync(P.join(home, 'profiles'))) dirs.push(P.join(home, 'profiles', name)) } catch {}
+                  }
+                  for (const dir of dirs) {
+                    try { M.createRequire(P.join(dir, 'noop.js')).resolve('@dsh-external/dsh-scanner-tools'); return false } catch {}
+                  }
+                  return true
+                })()
 - insert:
     - id: preset-asset-mapping
       name: '@deepseek-ai/dsh-agent-preset'
@@ -4152,3 +4265,25 @@
             # 仅用检测到的本机工具，缺装走三级兜底提示，绝不自动安装)
             - id: tool-scanner
               name: '@dsh-external/dsh-scanner-tools'
+              disabled: !!js >-
+                (() => {
+                  if (typeof process.getBuiltinModule !== 'function') return false
+                  const M = process.getBuiltinModule('node:module')
+                  const u = process.getBuiltinModule('node:url')
+                  const f = process.getBuiltinModule('node:fs')
+                  const P = process.getBuiltinModule('node:path')
+                  const os = process.getBuiltinModule('node:os')
+                  const dirs = []
+                  try { const raw = typeof baseUrl === 'string' ? baseUrl : ''; if (raw.startsWith('file:')) dirs.push(u.fileURLToPath(raw)) } catch {}
+                  try { dirs.push(process.cwd()) } catch {}
+                  try { if (Array.isArray(process.argv) && typeof process.argv[1] === 'string') dirs.push(P.dirname(process.argv[1])) } catch {}
+                  const homes = []
+                  try { if (process.env.DSH_HOME) homes.push(process.env.DSH_HOME); homes.push(P.join(os.homedir(), '.dsh')) } catch {}
+                  for (const home of homes) {
+                    try { for (const name of f.readdirSync(P.join(home, 'profiles'))) dirs.push(P.join(home, 'profiles', name)) } catch {}
+                  }
+                  for (const dir of dirs) {
+                    try { M.createRequire(P.join(dir, 'noop.js')).resolve('@dsh-external/dsh-scanner-tools'); return false } catch {}
+                  }
+                  return true
+                })()

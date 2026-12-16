@@ -270,6 +270,11 @@ test('healPresetPlanePlugins restores stranded preset-plane dependencies', () =>
     assert.equal(healed.dependencies['@dsh-external/dsh-scanner-tools'], `link:${path.join(fixture.root, 'plugins', 'dsh-scanner-tools')}`)
     assert.equal(healed.dependencies['@dsh-external/dsh-semgrep-audit'], `link:${path.join(fixture.root, 'plugins', 'dsh-semgrep-audit')}`)
     assert.equal(healed.dependencies['@dsh-external/dsh-hunter'], `link:${path.join(fixture.root, 'plugins', 'dsh-hunter')}`)
+    for (const name of ['dsh-scanner-tools', 'dsh-semgrep-audit']) {
+      const link = path.join(path.dirname(fixture.profilePackage), 'node_modules', '@dsh-external', name)
+      assert.equal(lstatSync(link).isSymbolicLink(), true, `${name} link must be materialized`)
+      assert.equal(path.resolve(path.dirname(link), readlinkSync(link)), path.resolve(fixture.root, 'plugins', name))
+    }
     // Host-plane plugins stay opt-in: only the preset-plane pair is restored.
     assert.equal(healed.dependencies['@dsh-external/dsh-sec-enforce'], undefined)
     assert.equal(healed.dsh.profile.bundles.includes('@dsh-external/dsh-scanner-tools'), false)
@@ -277,6 +282,32 @@ test('healPresetPlanePlugins restores stranded preset-plane dependencies', () =>
     const before = readFileSync(fixture.profilePackage, 'utf8')
     assert.equal(healPresetPlanePlugins(fixture.root), null)
     assert.equal(readFileSync(fixture.profilePackage, 'utf8'), before)
+  } finally {
+    fixture.cleanup()
+  }
+})
+
+test('healPresetPlanePlugins materializes missing profile links without rewriting the manifest', () => {
+  const fixture = createManagerFixture({ plugins: ['dsh-scanner-tools', 'dsh-semgrep-audit'] })
+  try {
+    writeFileSync(path.join(fixture.root, 'package.json'), `${JSON.stringify({ name: '@dsh-external/dsh-redteam-model', version: '1.0.0' }, null, 2)}
+`, 'utf8')
+    const manifest = JSON.parse(readFileSync(fixture.profilePackage, 'utf8'))
+    manifest.dependencies['@dsh-external/dsh-redteam-model'] = `link:${fixture.root}`
+    manifest.dependencies['@dsh-external/dsh-scanner-tools'] = `link:${path.join(fixture.root, 'plugins', 'dsh-scanner-tools')}`
+    manifest.dependencies['@dsh-external/dsh-semgrep-audit'] = `link:${path.join(fixture.root, 'plugins', 'dsh-semgrep-audit')}`
+    writeFileSync(fixture.profilePackage, `${JSON.stringify(manifest, null, 2)}
+`, 'utf8')
+    const before = readFileSync(fixture.profilePackage, 'utf8')
+
+    assert.match(healPresetPlanePlugins(fixture.root) ?? '', /materialized preset-plane links: @dsh-external\/dsh-scanner-tools, @dsh-external\/dsh-semgrep-audit/)
+    assert.equal(readFileSync(fixture.profilePackage, 'utf8'), before)
+    for (const name of ['dsh-scanner-tools', 'dsh-semgrep-audit']) {
+      const link = path.join(path.dirname(fixture.profilePackage), 'node_modules', '@dsh-external', name)
+      assert.equal(lstatSync(link).isSymbolicLink(), true)
+      assert.equal(path.resolve(path.dirname(link), readlinkSync(link)), path.resolve(fixture.root, 'plugins', name))
+    }
+    assert.equal(healPresetPlanePlugins(fixture.root), null)
   } finally {
     fixture.cleanup()
   }

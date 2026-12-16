@@ -417,6 +417,36 @@ function collectionPackageName(root: string): string | undefined {
 }
 
 /**
+ * Materialize a preset-plane plugin link inside the profile's node_modules.
+ *
+ * Editing package.json dependencies alone leaves the preset rows unresolvable
+ * until pnpm runs again, so the mode preset referencing a missing package
+ * fails to mount right after the collection is installed with `dsh plugin
+ * add`. Creating the same `node_modules/@dsh-external/<name>` link pnpm would
+ * create makes the rows resolve on the next mount; an existing resolvable
+ * entry is left untouched and a dangling link is replaced.
+ * @param plugin - preset-plane plugin descriptor.
+ * @returns true when a link was created.
+ */
+function materializePresetLink(plugin: PluginDescriptor): boolean {
+  if (!existsAny(plugin.dir)) return false
+  const target = path.join(profileWebDir(), 'node_modules', ...pluginDependencyName(plugin).split('/'))
+  try {
+    lstatSync(target)
+    if (existsSync(target)) return false
+    unlinkSync(target)
+  } catch {
+    // Missing entry: fall through and create it.
+  }
+  try {
+    mkdirSync(path.dirname(target), { recursive: true })
+    return makeDirLink(plugin.dir, target)
+  } catch {
+    return false
+  }
+}
+
+/**
  * Restore missing preset-plane plugin dependencies in the active profile.
  *
  * The preset registrations this package installs reference the preset-plane
@@ -426,10 +456,11 @@ function collectionPackageName(root: string): string | undefined {
  * went to the `web` profile regardless of the real one, which is how a
  * Desktop install ended up with the collection present but the scanner and
  * semgrep dependencies stranded in the wrong profile. Restoring the rows is
- * the manager's own bookkeeping, exactly like the bundle reconcile; the
- * harness's profile resolution (or the next install) materializes the links.
+ * the manager's own bookkeeping, exactly like the bundle reconcile, and the
+ * profile links are materialized alongside them so the rows resolve on the
+ * next mount without waiting for another pnpm install.
  * @param root - collection root the plugin planes are read from.
- * @returns a note when dependencies were restored, else null.
+ * @returns a note when dependencies or links were restored, else null.
  */
 export function healPresetPlanePlugins(root = locateRoot()): string | null {
   const profile = readProfile()
@@ -438,17 +469,24 @@ export function healPresetPlanePlugins(root = locateRoot()): string | null {
   const self = collectionPackageName(root)
   if (self === undefined || profile.dependencies[self] === undefined) return null
   const restored: string[] = []
+  const materialized: string[] = []
   for (const plugin of scanPlugins(root)) {
     if (plugin.mountPlane !== 'preset') continue
     const pkg = pluginDependencyName(plugin)
-    if (profile.dependencies[pkg] !== undefined) continue
-    profile.dependencies[pkg] = `link:${plugin.dir}`
-    normalizeBundle(profile, plugin)
-    restored.push(pkg)
+    if (profile.dependencies[pkg] === undefined) {
+      profile.dependencies[pkg] = `link:${plugin.dir}`
+      normalizeBundle(profile, plugin)
+      restored.push(pkg)
+    }
+    if (materializePresetLink(plugin)) materialized.push(pkg)
   }
-  if (restored.length === 0) return null
-  writeProfileWithBackup(profile)
-  return `restored preset-plane dependencies: ${restored.join(', ')}`
+  const notes: string[] = []
+  if (restored.length > 0) {
+    writeProfileWithBackup(profile)
+    notes.push(`restored preset-plane dependencies: ${restored.join(', ')}`)
+  }
+  if (materialized.length > 0) notes.push(`materialized preset-plane links: ${materialized.join(', ')}`)
+  return notes.length === 0 ? null : notes.join('; ')
 }
 
 function readInstalledVersion(plugin: PluginDescriptor): string | undefined {
