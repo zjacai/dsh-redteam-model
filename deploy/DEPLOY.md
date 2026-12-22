@@ -33,6 +33,10 @@ Linux）即可一键部署。
 ```bash
 tar -xzf dsh-redteam-model-bundle-*.tar.gz && cd dsh-redteam-model/deploy
 node deploy.mjs            # 或：npx ./deploy —— 链接预设+挂载插件+安装（幂等可重跑）
+node deploy.mjs --doctor   # 零依赖自检（只读）：清单兼容范围（严格+宽松双判定，拦截 0.3.0
+                           # 事故类范围写法）/构建 digest 新鲜度/插件 main 入口/预设链接/
+                           # profile 依赖与 bundles/已装 dsh 版本兼容/AGENTS.security.md；
+                           # 任一 FAIL 退出码 1，交付前、移动目录后、宿主升级后先跑它
 node deploy.mjs --check    # 离线验证：九预设挂载 + 插件行真实 loader 路径 + dsh.bundle 声明
 node deploy.mjs --start    # 后台启动 dsh web（http://127.0.0.1:3080）
 node deploy.mjs --bundle   # 重新打包 presets 根（本机用；系统 tar，Win10+ 自带 bsdtar）

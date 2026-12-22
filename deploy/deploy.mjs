@@ -9,6 +9,7 @@
 //
 //   node deploy.mjs            # 安装：预设链接(备份不删) + 插件 link/bundle 登记 + pnpm install
 //   node deploy.mjs --check    # 离线校验：十预设挂载 + 插件真实 loader 路径 + dsh.bundle 声明
+//   node deploy.mjs --doctor   # 零依赖自检：清单兼容范围/构建新鲜度/插件入口/预设链接/profile 登记（只读）
 //   node deploy.mjs --start    # 后台启动 dsh web (:3080)
 //   node deploy.mjs --bundle   # 打包 presets 根为 tar.gz（系统 tar：mac/linux 及 Win10+ bsdtar）
 //
@@ -291,6 +292,17 @@ if (MODE === "--check") {
 	const verify = path.join(import.meta.dirname, "verify-deployment.mjs");
 	const r = spawnSync(process.execPath, [verify], { stdio: "inherit" });
 	process.exit(r.status ?? 1);
+} else if (MODE === "--doctor") {
+	// 自检与校验分工：--check 需要真实 loader（装完再跑）；--doctor 纯静态只读，
+	// 交付前/移动目录后/宿主升级后均可先跑，任一 FAIL 退出码 1。
+	const { collectDoctorChecks } = await import("./doctor.mjs");
+	const { items, exitCode } = await collectDoctorChecks({ root: MODEL_ROOT, dshHome: DSH_HOME });
+	const tag = { OK: "\x1b[1;32m[doctor ok]\x1b[0m", WARN: "\x1b[1;33m[doctor warn]\x1b[0m", FAIL: "\x1b[1;31m[doctor fail]\x1b[0m" };
+	for (const item of items) console.log(`${tag[item.level]} ${item.name} — ${item.detail}`);
+	const fails = items.filter((item) => item.level === "FAIL").length;
+	const warns = items.filter((item) => item.level === "WARN").length;
+	log(`自检完成：${items.length - fails - warns} 项通过 / ${warns} 项警告 / ${fails} 项失败${exitCode ? "——存在失败项（退出码 1），按明细修复后重跑" : ""}`);
+	process.exit(exitCode);
 } else if (MODE === "--bundle") {
 	bundle();
 } else {
@@ -301,5 +313,5 @@ if (MODE === "--check") {
 	install();
 	installGlobalAgents();
 	if (MODE === "--start") start();
-	else log("完成。启动：--start；校验：--check（新环境须先跑本脚本 install 建立桥接后再 --check）；打包：--bundle");
+	else log("完成。启动：--start；校验：--check（新环境须先跑本脚本 install 建立桥接后再 --check）；自检：--doctor；打包：--bundle");
 }

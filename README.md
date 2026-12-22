@@ -98,7 +98,8 @@ dsh plugin --profile web add github:zjacai/dsh-redteam-model
 ```bash
 cd dsh-redteam-model/deploy
 node deploy.mjs            # 安装：预设链接 + 插件挂载 + 依赖安装（幂等可重跑）
-node deploy.mjs --check    # 离线校验：十预设挂载 + 插件真实 loader 路径 + bundle 声明
+node deploy.mjs --doctor   # 零依赖自检：清单兼容范围/构建新鲜度/插件入口/预设链接/profile 登记（只读）
+node deploy.mjs --check    # 离线校验：十预设挂载 + 插件真实 loader 路径 + bundle 声明（需先安装）
 node deploy.mjs --start    # 后台启动 dsh web → http://127.0.0.1:3080
 ```
 
