@@ -4,12 +4,13 @@
 
 ## 组成
 
-- **模型工具**（宿主平面，九模式可见）：`redteam_finding_register` / `redteam_finding_update` / `redteam_finding_delete`——执行时自动取当前会话 id 与模式（`exec.agent.session`），模型不指定归属。
-- **会话标签页**（`conversation.view` slot）：与 会话/轨迹/EASM暴露面 并列的「redteam 成果」页。左侧九模式侧栏（研究员/渗透/审计/二进制/攻防/免杀/应急/云安全/CTF，带计数徽标）+「任务台账视图」跨会话大屏；九模式成果页全部实现（板式按模式分型，渗透示例）：
+- **模型工具**（宿主平面，九模式可见）：`redteam_finding_register` / `redteam_finding_update` / `redteam_finding_delete` / `redteam_project`（项目档案建档/改档并挂入当前会话，或 detach=true 仅解绑）——执行时自动取当前会话 id 与模式（`exec.agent.session`），模型不指定归属。
+- **会话标签页**（`conversation.view` slot）：与 会话/轨迹/EASM暴露面 并列的「redteam 成果」页。左侧九模式侧栏（研究员/渗透/审计/二进制/攻防/免杀/应急/云安全/CTF，带计数徽标）+「任务台账视图」跨会话大屏 +「项目档案视图」 engagements；九模式成果页全部实现（板式按模式分型，渗透示例）：
   - 上部统计：总数 + 严重/高危/中危/低危计数卡（点击即筛选）、占比堆叠条、状态分布 chips（待验证/已验证/误报/已修复，点击筛选）、类型分布 top；
   - 下部列表：一条漏洞一行（序号/名称/级别标签/状态/简介/时间），点击行手动展开详情（描述、测试过程与复现 EXP、证据引用、修复建议、复核注记）；分页 10 条/页；
   - 操作：单条**验证**（把复核请求注入当前会话，模型按对照三件套复核后回写状态）、单条**删除**（两步确认，统计动态更新）；
   - 导出：**导出全部**=当前筛选范围的 MD 表格；**勾选导出**=逐漏洞 MD 报告（名称/描述/等级/地址/测试过程/修复建议）。
+- **项目层 engagement（跨会话 × 跨模式聚合）**：`projects` 表（名称/委托方/授权范围/目标清单/备注/状态 active|paused|closed）+ `project_sessions` 挂接表（一会话只属一项目，换项目自动迁移并回报 `movedFrom`）。项目档案页可建档/改档/删除（删除仅解除挂接，会话与成果保留）、把当前会话挂入或解绑、按项目聚合成果（含模式/等级/关键词筛选与分页）与统计。REST 端点：`projects.list/get/save/remove/attach/detach/bySession`。
 - **存储**：node:sqlite 单库 `~/.dsh/redteam-results/results.db`（行级持久——删除某条成果即删除对应行，除非删库，数据永远在；会话隔离由 session_id 主键保证）。
 - **Web 通道**：不走 connection.rpc（该 API 在部分 fiber 上注册 webServer 路由会静默 405），采用 better-sidebar 同款配方——静态注入 webServer/webRuntime 自注册 `/dsh-redteam-results` 前缀路由 + 同源信任栅栏（回环/受信 Host + Origin 同源校验）。
 - **渗透 vs 代码审计的差异化**（导出与视图）：
@@ -27,7 +28,7 @@
 
 ## 验证
 
-`node test/run.mjs`：SQLite 数据层（:memory:）+ 通道纯逻辑——登记自增/白名单回落/状态翻转/双维隔离/筛选分页/统计/计数/验证文案/信任栅栏/端点分发。
+`node test/run.mjs`：SQLite 数据层（:memory:）+ 通道纯逻辑——登记自增/白名单回落/状态翻转/双维隔离/筛选分页/统计/计数/验证文案/信任栅栏/端点分发/项目档案 CRUD、挂接迁移、跨会话聚合。
 
 ## 安装
 

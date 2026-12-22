@@ -101,6 +101,25 @@ CREATE TABLE IF NOT EXISTS session_meta (
 	scope      TEXT NOT NULL DEFAULT '',
 	updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS projects (
+	id         TEXT NOT NULL PRIMARY KEY,
+	name       TEXT NOT NULL,
+	client     TEXT NOT NULL DEFAULT '',
+	scope      TEXT NOT NULL DEFAULT '',
+	targets    TEXT NOT NULL DEFAULT '',
+	notes      TEXT NOT NULL DEFAULT '',
+	status     TEXT NOT NULL DEFAULT 'active',
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS project_sessions (
+	session_id  TEXT NOT NULL PRIMARY KEY,
+	project_id  TEXT NOT NULL,
+	mode        TEXT NOT NULL DEFAULT '',
+	note        TEXT NOT NULL DEFAULT '',
+	attached_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_project_sessions_project ON project_sessions(project_id);
 `;
 
 const COLS = "session_id,id,seq,mode,title,severity,status,evidence_level,type,target,summary,description,poc,chain,evidence,fix,verify_note,created_at,updated_at,verified_at,baseline,diff_evidence,marker_echo,impact,cvss,retest_note,retest_at,request_pkt,response_pkt,snippet_entry,snippet_sink,chain_tracer,chain_verdict,cwe,patch,source_origin,sample_hash,family,packer,iocs,detection_rule,timeline_at,entry,identity,permission,resource,audit_mode";
@@ -472,4 +491,153 @@ export function setMeta(store, sessionId, { targetLabel = "", version = "", scop
 	return getMeta(store, sessionId);
 }
 
-export { SEVERITIES, STATUSES, MODE_STATUSES, ALL_STATUSES, EVIDENCE_LEVELS, SOURCE_ORIGINS, MODES, statusesOf };
+
+//#region 项目层 engagement 档案（项目 × 多会话跨模式聚合）
+
+const PROJECT_STATUSES = ["active", "paused", "closed"];
+
+function projectOfRow(r) {
+	return { id: r.id, name: r.name, client: r.client, scope: r.scope, targets: r.targets, notes: r.notes, status: r.status, createdAt: r.created_at, updatedAt: r.updated_at };
+}
+
+/** 项目清单（按更新时间倒序）：带会话数与跨会话成果数。 */
+export function listProjects(store) {
+	const rows = store.db.prepare(
+		"SELECT p.*, " +
+		"(SELECT COUNT(*) FROM project_sessions ps WHERE ps.project_id = p.id) AS session_count, " +
+		"(SELECT COUNT(*) FROM findings f JOIN project_sessions ps ON ps.session_id = f.session_id WHERE ps.project_id = p.id) AS finding_count " +
+		"FROM projects p ORDER BY p.updated_at DESC, p.created_at DESC"
+	).all();
+	return rows.map((r) => ({ ...projectOfRow(r), sessionCount: Number(r.session_count || 0), findingCount: Number(r.finding_count || 0) }));
+}
+
+export function getProject(store, id) {
+	const r = store.db.prepare("SELECT * FROM projects WHERE id = ?").get(String(id ?? ""));
+	return r === undefined ? undefined : projectOfRow(r);
+}
+
+/** 新建（无 id）或更新（带已存在 id）项目档案。 */
+export function saveProject(store, { id, name, client, scope, targets, notes, status } = {}) {
+	const rowId = cleanText(id, 64);
+	const existing = rowId ? store.db.prepare("SELECT * FROM projects WHERE id = ?").get(rowId) : undefined;
+	if (rowId && !existing) throw new Error(`项目不存在：${rowId}`);
+	const prev = existing ? projectOfRow(existing) : undefined;
+	const nm = cleanText(name, 120) || prev?.name || "";
+	if (!nm) throw new Error("项目名称必填");
+	const pid = prev ? prev.id : `pj-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+	const now = nowIso();
+	const st = cleanEnum(status, PROJECT_STATUSES, prev?.status || "active");
+	const vals = {
+		name: nm,
+		client: client !== undefined ? cleanText(client, 120) : (prev?.client ?? ""),
+		scope: scope !== undefined ? cleanText(scope, 1000) : (prev?.scope ?? ""),
+		targets: targets !== undefined ? cleanText(targets, 1000) : (prev?.targets ?? ""),
+		notes: notes !== undefined ? cleanText(notes, 4000) : (prev?.notes ?? ""),
+		status: st
+	};
+	if (prev) {
+		store.db.prepare("UPDATE projects SET name=?, client=?, scope=?, targets=?, notes=?, status=?, updated_at=? WHERE id=?")
+			.run(vals.name, vals.client, vals.scope, vals.targets, vals.notes, vals.status, now, pid);
+	} else {
+		store.db.prepare("INSERT INTO projects (id, name, client, scope, targets, notes, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)")
+			.run(pid, vals.name, vals.client, vals.scope, vals.targets, vals.notes, vals.status, now, now);
+	}
+	return { project: getProject(store, pid), created: !prev };
+}
+
+/** 删除项目档案（仅解除会话挂接；会话与 findings 保留原样）。 */
+export function removeProject(store, id) {
+	const pid = String(id ?? "");
+	const r = store.db.prepare("DELETE FROM projects WHERE id = ?").run(pid);
+	if (r.changes === 0) throw new Error(`项目不存在：${id}`);
+	store.db.prepare("DELETE FROM project_sessions WHERE project_id = ?").run(pid);
+	return { removed: pid };
+}
+
+/** 会话挂入项目（一会话只属一项目：已在它项目则迁移并回报 movedFrom）。 */
+export function attachSession(store, projectId, sessionId, { mode = "", note = "" } = {}) {
+	const pid = String(projectId ?? "");
+	const sid = String(sessionId ?? "");
+	if (!pid) throw new Error("projectId required");
+	if (!sid) throw new Error("sessionId required");
+	if (!getProject(store, pid)) throw new Error(`项目不存在：${pid}`);
+	const prev = store.db.prepare("SELECT project_id FROM project_sessions WHERE session_id = ?").get(sid);
+	const movedFrom = prev && prev.project_id !== pid ? prev.project_id : "";
+	const now = nowIso();
+	store.db.prepare(
+		"INSERT INTO project_sessions (session_id, project_id, mode, note, attached_at) VALUES (?, ?, ?, ?, ?)\n" +
+		"ON CONFLICT(session_id) DO UPDATE SET project_id=excluded.project_id, mode=excluded.mode, note=excluded.note, attached_at=excluded.attached_at"
+	).run(sid, pid, cleanText(mode, 40), cleanText(note, 200), now);
+	store.db.prepare("UPDATE projects SET updated_at = ? WHERE id = ?").run(now, pid);
+	if (movedFrom) store.db.prepare("UPDATE projects SET updated_at = ? WHERE id = ?").run(now, movedFrom);
+	return { ok: true, projectId: pid, sessionId: sid, movedFrom };
+}
+
+/** 解除会话挂接（幂等）：带 projectId 时校验归属一致才解绑。 */
+export function detachSession(store, sessionId, projectId) {
+	const sid = String(sessionId ?? "");
+	const pid = projectId !== undefined ? String(projectId ?? "") : "";
+	const cur = store.db.prepare("SELECT project_id FROM project_sessions WHERE session_id = ?").get(sid);
+	if (cur && (!pid || cur.project_id === pid)) {
+		store.db.prepare("DELETE FROM project_sessions WHERE session_id = ?").run(sid);
+		store.db.prepare("UPDATE projects SET updated_at = ? WHERE id = ?").run(nowIso(), cur.project_id);
+		return { detached: true, projectId: cur.project_id };
+	}
+	return { detached: false };
+}
+
+/** 会话当前归属项目（未挂接返回 undefined）。 */
+export function getProjectBySession(store, sessionId) {
+	const r = store.db.prepare(
+		"SELECT p.* FROM projects p JOIN project_sessions ps ON ps.project_id = p.id WHERE ps.session_id = ?"
+	).get(String(sessionId ?? ""));
+	return r === undefined ? undefined : projectOfRow(r);
+}
+
+/** 项目下会话清单（带会话 meta：目标/版本/范围）。 */
+export function listProjectSessions(store, projectId) {
+	const rows = store.db.prepare("SELECT session_id, project_id, mode, note, attached_at FROM project_sessions WHERE project_id = ? ORDER BY attached_at").all(String(projectId ?? ""));
+	return rows.map((r) => ({
+		sessionId: r.session_id, projectId: r.project_id, mode: r.mode, note: r.note, attachedAt: r.attached_at,
+		meta: getMeta(store, r.session_id)
+	}));
+}
+
+/** 项目跨会话成果全集（join project_sessions；过滤/分页口径同 listFindingsAll）。 */
+export function listProjectFindings(store, projectId, { page = 1, pageSize = DEFAULT_PAGE_SIZE, mode = "", severity = "", status = "", q = "", from = "", to = "", all = false } = {}) {
+	const cols = COLS.split(",").map((c) => `f.${c}`).join(",");
+	const raw = store.db.prepare(
+		`SELECT ${cols} FROM findings f JOIN project_sessions ps ON ps.session_id = f.session_id WHERE ps.project_id = ? ORDER BY f.updated_at DESC, f.seq DESC`
+	).all(String(projectId ?? ""));
+	const needle = String(q ?? "").trim().toLowerCase();
+	const rows = raw.map((row) => ({ ...rowToFinding(row), sessionId: row.session_id }))
+		.filter((f) => (mode ? f.mode === mode : true))
+		.filter((f) => (severity ? f.severity === severity : true))
+		.filter((f) => (status ? f.status === status : true))
+		.filter((f) => (from === "" || f.createdAt >= from))
+		.filter((f) => (to === "" || f.createdAt <= to))
+		.filter((f) => (needle ? `${f.title} ${f.summary} ${f.target} ${f.type} ${f.cwe}`.toLowerCase().includes(needle) : true));
+	if (all) return { rows, total: rows.length, page: 1, pageSize: rows.length, pages: 1 };
+	const size = Math.max(1, Math.min(100, Number(pageSize) || DEFAULT_PAGE_SIZE));
+	const total = rows.length;
+	const pages = Math.max(1, Math.ceil(total / size));
+	const current = Math.min(pages, Math.max(1, Number(page) || 1));
+	return { rows: rows.slice((current - 1) * size, current * size), total, page: current, pageSize: size, pages };
+}
+
+/** 项目聚合总览：会话数 + 跨模式统计（bySeverity/byStatus/byEvidence/byType/byTarget/byMode）。 */
+export function projectOverview(store, projectId) {
+	const raw = store.db.prepare(
+		`SELECT ${COLS.split(",").map((c) => `f.${c}`).join(",")} FROM findings f JOIN project_sessions ps ON ps.session_id = f.session_id WHERE ps.project_id = ?`
+	).all(String(projectId ?? ""));
+	const findings = raw.map(rowToFinding);
+	const stats = statsOf(findings, "");
+	const byMode = Object.fromEntries(MODES.map((m) => [m, 0]));
+	for (const f of findings) if (byMode[f.mode] !== undefined) byMode[f.mode] += 1;
+	const sessionCount = Number(store.db.prepare("SELECT COUNT(*) AS n FROM project_sessions WHERE project_id = ?").get(String(projectId ?? "")).n || 0);
+	return { ...stats, byMode, sessionCount };
+}
+
+//#endregion
+
+export { SEVERITIES, STATUSES, MODE_STATUSES, ALL_STATUSES, EVIDENCE_LEVELS, SOURCE_ORIGINS, MODES, PROJECT_STATUSES, statusesOf };

@@ -1971,6 +1971,176 @@ function ComingSoon(props) {
 		"可先在会话中使用 redteam_finding_register 登记成果。");
 }
 
+function ProjectsView(props) {
+	var sessionId = props.sessionId != null ? String(props.sessionId) : "";
+	var pl = useState([]); var projects = pl[0], setProjects = pl[1];
+	var sel = useState(""); var selectedId = sel[0], setSelectedId = sel[1];
+	var dt = useState(null); var detail = dt[0], setDetail = dt[1];
+	var fm = useState({ name: "", client: "", scope: "", targets: "", notes: "", status: "active" });
+	var form = fm[0], setForm = fm[1];
+	var ed = useState(""); var editingId = ed[0], setEditingId = ed[1];
+	var fl = useState({ mode: "", severity: "", q: "", page: 1 }); var filter = fl[0], setFilter = fl[1];
+	var ms = useState(""); var msg = ms[0], setMsg = ms[1];
+	var tk = useState(0); var tick = tk[0], setTick = tk[1];
+
+	var refreshList = useCallback(function () {
+		return api("projects.list", {}).then(function (raw) { setProjects((raw && raw.projects) || []); });
+	}, []);
+
+	useEffect(function () {
+		refreshList().catch(function (e) { setMsg("加载项目失败：" + (e && e.message ? e.message : e)); });
+		if (sessionId) {
+			api("projects.bySession", { sessionId: sessionId }).then(function (r) {
+				if (r && r.project) setSelectedId(r.project.id);
+			}).catch(function () {});
+		}
+	}, [refreshList, sessionId]);
+
+	useEffect(function () {
+		if (!selectedId) { setDetail(null); return; }
+		var payload = { projectId: selectedId, page: filter.page, pageSize: 20 };
+		if (filter.mode) payload.mode = filter.mode;
+		if (filter.severity) payload.severity = filter.severity;
+		if (filter.q) payload.q = filter.q;
+		api("projects.get", payload).then(function (d) { setDetail(d && d.project ? d : null); }).catch(function (e) { setDetail(null); setMsg("加载项目详情失败：" + (e && e.message ? e.message : e)); });
+	}, [selectedId, filter.mode, filter.severity, filter.q, filter.page, tick]);
+
+	var pickProject = function (p) {
+		setSelectedId(p.id);
+		setEditingId(p.id);
+		setForm({ name: p.name || "", client: p.client || "", scope: p.scope || "", targets: p.targets || "", notes: p.notes || "", status: p.status || "active" });
+		setFilter({ mode: "", severity: "", q: "", page: 1 });
+	};
+	var newProject = function () {
+		setEditingId("");
+		setForm({ name: "", client: "", scope: "", targets: "", notes: "", status: "active" });
+		setMsg("填写项目档案后点击「保存项目」");
+	};
+	var saveProjectForm = function () {
+		var payload = { name: form.name, client: form.client, scope: form.scope, targets: form.targets, notes: form.notes, status: form.status };
+		if (editingId) payload.id = editingId;
+		api("projects.save", payload).then(function (r) {
+			if (!r || !r.project) { setMsg("保存失败：" + ((r && r.error) || "未知错误")); return; }
+			setMsg(r.created ? "项目已创建" : "项目已更新");
+			setEditingId(r.project.id);
+			setSelectedId(r.project.id);
+			refreshList().catch(function () {});
+		}).catch(function (e) { setMsg("保存失败：" + (e && e.message ? e.message : e)); });
+	};
+	var attachCurrent = function () {
+		if (!selectedId || !sessionId) return;
+		api("projects.attach", { projectId: selectedId, sessionId: sessionId }).then(function (r) {
+			if (!r || r.ok !== true) { setMsg("挂接失败：" + ((r && r.error) || "未知错误")); return; }
+			setMsg(r.movedFrom ? "当前会话已从 " + r.movedFrom + " 迁移到本项目" : "当前会话已挂入本项目");
+			setTick(function (n) { return n + 1; });
+			refreshList().catch(function () {});
+		}).catch(function (e) { setMsg("挂接失败：" + (e && e.message ? e.message : e)); });
+	};
+	var detachCurrent = function () {
+		if (!sessionId) return;
+		api("projects.detach", { sessionId: sessionId }).then(function (r) {
+			setMsg(r && r.detached ? "当前会话已解绑" : "当前会话未挂接项目");
+			setTick(function (n) { return n + 1; });
+			refreshList().catch(function () {});
+		}).catch(function (e) { setMsg("解绑失败：" + (e && e.message ? e.message : e)); });
+	};
+	var removeSelected = function () {
+		if (!selectedId) return;
+		if (typeof window !== "undefined" && !window.confirm("删除项目档案（仅解除会话挂接，会话与成果保留）？")) return;
+		api("projects.remove", { projectId: selectedId }).then(function (r) {
+			if (!r || r.ok !== true) { setMsg("删除失败：" + ((r && r.error) || "未知错误")); return; }
+			setMsg("项目档案已删除");
+			setSelectedId("");
+			setEditingId("");
+			setDetail(null);
+			setForm({ name: "", client: "", scope: "", targets: "", notes: "", status: "active" });
+			refreshList().catch(function () {});
+		}).catch(function (e) { setMsg("删除失败：" + (e && e.message ? e.message : e)); });
+	};
+
+	var inputStyle = { font: "inherit", fontSize: 12, padding: "6px 8px", border: "1px solid var(--dsw-alias-border-l2,#d4d4d8)", borderRadius: 7, background: "var(--dsw-alias-bg-base,#fff)", color: "var(--dsw-alias-label-primary,#1a1a1a)", width: "100%", boxSizing: "border-box" };
+	var fieldRow = function (label, key, multiline) {
+		return React.createElement("label", { key: key, style: { display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "var(--dsw-alias-label-tertiary,#8a8a8f)" } },
+			label,
+			multiline
+				? React.createElement("textarea", { value: form[key], rows: 3, style: inputStyle, onChange: function (e) { setForm(Object.assign({}, form, { [key]: e.target.value })); } })
+				: React.createElement("input", { value: form[key], style: inputStyle, onChange: function (e) { setForm(Object.assign({}, form, { [key]: e.target.value })); } }));
+	};
+	var d = detail && detail.project ? detail : null;
+	var rows = (d && d.list && d.list.rows) || [];
+	var total = (d && d.list && d.list.total) || 0;
+	var pages = (d && d.list && d.list.pages) || 1;
+	var curPage = (d && d.list && d.list.page) || 1;
+	var stats = d && d.stats;
+
+	return React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 12 } },
+		React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" } },
+			React.createElement("b", { style: { fontSize: 14 } }, "项目档案（engagement）"),
+			React.createElement(Btn, { primary: true, onClick: newProject }, "新建项目"),
+			React.createElement(Btn, { onClick: function () { refreshList().catch(function () {}); } }, "刷新"),
+			msg ? React.createElement("span", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary,#8a8a8f)" } }, msg) : null),
+		React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 6 } },
+			projects.length === 0
+				? React.createElement("span", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary,#8a8a8f)" } }, "暂无项目档案；点击「新建项目」建档后可把多个会话（含不同模式）挂入同一项目聚合成果。")
+				: projects.map(function (p) {
+					return React.createElement("button", {
+						key: p.id, type: "button",
+						className: "dsh-rtr-btn" + (p.id === selectedId ? " is-primary" : ""),
+						onClick: function () { pickProject(p); }
+					}, p.name + "（" + (p.status || "active") + "｜会话 " + (p.sessionCount || 0) + "｜成果 " + (p.findingCount || 0) + "）");
+				})),
+		React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 8, maxWidth: 720 } },
+			React.createElement("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-secondary,#5b5b60)" } }, editingId ? "编辑项目：" + editingId : "新建项目"),
+			fieldRow("项目名称（必填）", "name", false),
+			React.createElement("div", { style: { display: "flex", gap: 8 } },
+				React.createElement("div", { style: { flex: 1 } }, fieldRow("委托方 / 客户", "client", false)),
+				React.createElement("div", { style: { flex: 1 } }, React.createElement("label", { style: { display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "var(--dsw-alias-label-tertiary,#8a8a8f)" } }, "状态",
+					React.createElement("select", { value: form.status, style: inputStyle, onChange: function (e) { setForm(Object.assign({}, form, { status: e.target.value })); } },
+						React.createElement("option", { value: "active" }, "active 进行中"),
+						React.createElement("option", { value: "paused" }, "paused 暂停"),
+						React.createElement("option", { value: "closed" }, "closed 已收口"))))),
+			fieldRow("授权范围说明（授权语境 / 起止时间 / 禁止项）", "scope", true),
+			fieldRow("项目目标清单（域名/IP/仓库等，换行分隔）", "targets", true),
+			fieldRow("备注", "notes", true),
+			React.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" } },
+				React.createElement(Btn, { primary: true, onClick: saveProjectForm }, "保存项目"),
+				React.createElement(Btn, { onClick: attachCurrent, disabled: !selectedId || !sessionId }, "将当前会话挂入"),
+				React.createElement(Btn, { onClick: detachCurrent, disabled: !sessionId }, "解绑当前会话"),
+				React.createElement(Btn, { danger: true, onClick: removeSelected, disabled: !selectedId }, "删除项目"))),
+		d
+			? React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 10 } },
+				React.createElement("div", { className: "dsh-rtr-cardsrow" },
+					React.createElement("div", { className: "dsh-rtr-statcard" }, React.createElement("div", { className: "dsh-rtr-statlabel" }, "项目成果"), React.createElement("div", { className: "dsh-rtr-statnum" }, total)),
+					React.createElement("div", { className: "dsh-rtr-statcard" }, React.createElement("div", { className: "dsh-rtr-statlabel" }, "挂接会话"), React.createElement("div", { className: "dsh-rtr-statnum" }, (stats && stats.sessionCount) || (d.sessions || []).length)),
+					React.createElement("div", { className: "dsh-rtr-statcard" }, React.createElement("div", { className: "dsh-rtr-statlabel" }, "严重"), React.createElement("div", { className: "dsh-rtr-statnum" }, (stats && stats.bySeverity && stats.bySeverity.critical) || 0)),
+					React.createElement("div", { className: "dsh-rtr-statcard" }, React.createElement("div", { className: "dsh-rtr-statlabel" }, "高危"), React.createElement("div", { className: "dsh-rtr-statnum" }, (stats && stats.bySeverity && stats.bySeverity.high) || 0))),
+				React.createElement("div", { style: { fontSize: 12 } }, "挂接会话：" + ((d.sessions || []).length === 0 ? "（暂无）" : (d.sessions || []).map(function (x) { return x.sessionId + (x.mode ? "@" + x.mode : ""); }).join("　"))),
+				React.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" } },
+					React.createElement("span", { style: { fontSize: 12, fontWeight: 600 } }, "项目成果（跨会话 × 跨模式）"),
+					React.createElement("select", { className: "dsh-rtr-select", value: filter.mode, onChange: function (e) { setFilter(Object.assign({}, filter, { mode: e.target.value, page: 1 })); } },
+						React.createElement("option", { value: "" }, "全部模式"),
+						MODES.map(function (m) { return React.createElement("option", { key: m.id, value: m.id }, m.label); })),
+					React.createElement("select", { className: "dsh-rtr-select", value: filter.severity, onChange: function (e) { setFilter(Object.assign({}, filter, { severity: e.target.value, page: 1 })); } },
+						React.createElement("option", { value: "" }, "全部等级"),
+						SEVERITY_ORDER.map(function (k) { return React.createElement("option", { key: k, value: k }, SEVERITY_LABEL[k]); })),
+					React.createElement("input", { className: "dsh-rtr-search", placeholder: "搜索标题/目标/简介", value: filter.q, onChange: function (e) { setFilter(Object.assign({}, filter, { q: e.target.value, page: 1 })); } })),
+				rows.length === 0
+					? React.createElement("div", { className: "dsh-rtr-empty" }, "本项目下暂无匹配成果。将对应会话挂入本项目后，其成果会自动汇总到这里。")
+					: React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 4 } },
+						rows.map(function (f) {
+							return React.createElement("div", { key: f.sessionId + ":" + f.mode + ":" + f.id, style: { display: "flex", gap: 8, alignItems: "baseline", padding: "6px 8px", border: "1px solid var(--dsw-alias-border-l1,#e9e9ec)", borderRadius: 8, fontSize: 12, flexWrap: "wrap" } },
+								React.createElement("span", { className: "dsh-rtr-sev dsh-rtr-sev-" + f.severity }, SEVERITY_LABEL[f.severity] || f.severity),
+								React.createElement("b", null, f.title),
+								React.createElement("span", { style: { color: "var(--dsw-alias-label-tertiary,#8a8a8f)" } }, f.mode + "｜" + (STATUS_LABEL[f.status] || f.status) + "｜" + f.sessionId + "｜" + f.id),
+								f.target ? React.createElement("span", null, "目标：" + f.target) : null);
+						}),
+						pages > 1 ? React.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center", marginTop: 4 } },
+							React.createElement(Btn, { disabled: curPage <= 1, onClick: function () { setFilter(Object.assign({}, filter, { page: curPage - 1 })); } }, "上一页"),
+							React.createElement("span", { style: { fontSize: 12 } }, curPage + " / " + pages + "（共 " + total + " 条）"),
+							React.createElement(Btn, { disabled: curPage >= pages, onClick: function () { setFilter(Object.assign({}, filter, { page: curPage + 1 })); } }, "下一页")) : null))
+			: null);
+}
+
 function ResultsView(props) {
 	var sessionId = props.sessionId != null ? String(props.sessionId) : "";
 	var mode = useState(props.defaultMode || "__ledger__"); var setMode = mode[1];
@@ -1989,6 +2159,12 @@ function ResultsView(props) {
 		React.createElement("aside", { className: "dsh-rtr-side" },
 			React.createElement("div", { className: "dsh-rtr-side-title" }, "REDTEAM 成果"),
 			React.createElement("button", {
+				key: "__projects__", type: "button",
+				className: "dsh-rtr-side-item" + (mode[0] === "__projects__" ? " is-active" : ""),
+				style: { borderColor: "var(--dsw-alias-state-business-primary,#4c6ef5)", marginBottom: 2 },
+				onClick: function () { setMode("__projects__"); }
+			}, "项目档案视图"),
+			React.createElement("button", {
 				key: "__ledger__", type: "button",
 				className: "dsh-rtr-side-item" + (mode[0] === "__ledger__" ? " is-active" : ""),
 				style: { borderColor: "var(--dsw-alias-state-business-primary,#4c6ef5)", marginBottom: 6 },
@@ -2002,9 +2178,11 @@ function ResultsView(props) {
 				}, m.label, React.createElement("span", { className: "dsh-rtr-count" }, (counts[0] || {})[m.id] || 0));
 			})),
 		React.createElement("div", { className: "dsh-rtr-main" },
-				mode[0] === "__ledger__"
-					? React.createElement(BigScreen, { sessionId: sessionId })
-					: React.createElement(ModePage, { sessionId: sessionId, mode: mode[0], onRefreshCounts: refreshCounts })));
+				mode[0] === "__projects__"
+					? React.createElement(ProjectsView, { sessionId: sessionId })
+					: mode[0] === "__ledger__"
+						? React.createElement(BigScreen, { sessionId: sessionId })
+						: React.createElement(ModePage, { sessionId: sessionId, mode: mode[0], onRefreshCounts: refreshCounts })));
 }
 
 var REDTEAM_MANAGER_UI_NAMESPACE = "redteam-manager-ui";

@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { openStore as atlasOpen, addChainNode as atlasAddNode } from "@dsh-external/dsh-attack-atlas/store";
-import { openStore, registerFinding, updateFinding, removeFinding, getFinding, listFindings, listFindingsAll, computeStats, computeStatsAll, modeCounts, modeCountsAll, groupByTarget, groupByTargetAll, setMeta, getMeta, ledgerOverviewAll } from "../lib/store.js";
+import { openStore, registerFinding, updateFinding, removeFinding, getFinding, listFindings, listFindingsAll, computeStats, computeStatsAll, modeCounts, modeCountsAll, groupByTarget, groupByTargetAll, setMeta, getMeta, ledgerOverviewAll, listProjects, getProject, saveProject, removeProject, attachSession, detachSession, getProjectBySession, listProjectSessions, listProjectFindings, projectOverview } from "../lib/store.js";
 import { verifyMessage, isTrustedRequest, dispatch, checkCsrf } from "../lib/index.js";
 
 let passed = 0;
@@ -615,5 +615,131 @@ ok("verifyMessage IR 分支：取证复核纪律+fixed=已处置，不再落渗�
 	assert.ok(!msg.includes("复测不成功才可标记"), "fixed 不再教渗透修复语义");
 	st.close();
 });
+
+
+// ── 项目层 engagement 档案（跨会话 × 跨模式聚合） ──
+{
+	const st = openStore(":memory:");
+	const created = saveProject(st, { name: "某集团红队演练", client: "某集团", scope: "授权范围：生产网 10.0.0.0/8（2026-Q4）", targets: "a.example.com\n10.0.0.5", notes: "季度演练" });
+	const pid = created.project.id;
+	ok("项目：新建自动生成 id/状态默认 active，字段齐全", () => {
+		assert.ok(created.created && /^pj-/.test(pid));
+		assert.equal(created.project.name, "某集团红队演练");
+		assert.equal(created.project.status, "active");
+		assert.equal(created.project.client, "某集团");
+		assert.equal(created.project.targets, "a.example.com\n10.0.0.5");
+		assert.equal(created.project.createdAt, created.project.updatedAt);
+	});
+	let threwName = false;
+	try { saveProject(st, {}); } catch (e) { threwName = /项目名称必填/.test(e.message); }
+	let threwMissing = false;
+	try { saveProject(st, { id: "pj-nope", name: "x" }); } catch (e) { threwMissing = /项目不存在/.test(e.message); }
+	ok("项目：缺名称/更新不存在 id 拒绝", () => { assert.ok(threwName && threwMissing); });
+	const upd = saveProject(st, { id: pid, status: "paused", notes: "暂停待批" });
+	ok("项目：更新保留未传字段并切换状态", () => {
+		assert.equal(upd.created, false);
+		assert.equal(upd.project.name, "某集团红队演练");
+		assert.equal(upd.project.status, "paused");
+		assert.equal(upd.project.notes, "暂停待批");
+		assert.ok(upd.project.updatedAt >= upd.project.createdAt);
+	});
+	// 两会话挂同一项目，另建一项目做迁移测试
+	registerFinding(st, "sess-a", "pentest", { title: "SQL注入", severity: "critical", target: "a.example.com", summary: "s" });
+	registerFinding(st, "sess-a", "pentest", { title: "XSS", severity: "medium", target: "a.example.com", summary: "s" });
+	registerFinding(st, "sess-b", "code-audit", { title: "反序列化", severity: "high", target: "repo", summary: "s" });
+	registerFinding(st, "sess-other", "pentest", { title: "无关", severity: "low", target: "x", summary: "s" });
+	const a1 = attachSession(st, pid, "sess-a", { mode: "pentest" });
+	const a2 = attachSession(st, pid, "sess-b", { mode: "code-audit" });
+	ok("项目挂接：多会话可入同项目；会话带 mode 落库", () => {
+		assert.equal(a1.ok, true);
+		assert.equal(a1.movedFrom, "");
+		assert.equal(getProjectBySession(st, "sess-b").id, pid);
+		assert.equal(listProjectSessions(st, pid).length, 2);
+	});
+	const other = saveProject(st, { name: "另一项目" }).project;
+	const moved = attachSession(st, other.id, "sess-b", { mode: "code-audit" });
+	ok("项目挂接：会话换项目迁移并回报 movedFrom，旧项目不再含该会话成果", () => {
+		assert.equal(moved.movedFrom, pid);
+		assert.equal(getProjectBySession(st, "sess-b").id, other.id);
+		assert.equal(listProjectFindings(st, pid, { all: true }).total, 2, "切走后旧项目只剩 sess-a 的 2 条");
+		assert.equal(listProjectFindings(st, other.id, { all: true }).total, 1);
+	});
+	attachSession(st, pid, "sess-b", { mode: "code-audit" });
+	const all = listProjectFindings(st, pid, { all: true });
+	const ov = projectOverview(st, pid);
+	ok("项目聚合：跨会话跨模式成果合计 + 统计/byMode/sessionCount", () => {
+		assert.equal(all.total, 3);
+		assert.equal(new Set(all.rows.map((r) => r.sessionId)).size, 2);
+		assert.equal(ov.total, 3);
+		assert.equal(ov.sessionCount, 2);
+		assert.equal(ov.byMode.pentest, 2);
+		assert.equal(ov.byMode["code-audit"], 1);
+		assert.equal(ov.bySeverity.critical, 1);
+		assert.equal(ov.bySeverity.high, 1);
+	});
+	ok("项目聚合：筛选（mode/severity/q）+ 分页", () => {
+		assert.equal(listProjectFindings(st, pid, { mode: "code-audit", all: true }).total, 1);
+		assert.equal(listProjectFindings(st, pid, { severity: "critical", all: true }).total, 1);
+		assert.equal(listProjectFindings(st, pid, { q: "xss", all: true }).total, 1);
+		const p1 = listProjectFindings(st, pid, { pageSize: 2, page: 1 });
+		const p2 = listProjectFindings(st, pid, { pageSize: 2, page: 2 });
+		assert.equal(p1.total, 3);
+		assert.equal(p1.rows.length, 2);
+		assert.equal(p2.rows.length, 1);
+	});
+	const lp = listProjects(st);
+	ok("项目清单：会话数/成果数随挂接与迁移同步", () => {
+		const row = lp.find((x) => x.id === pid);
+		assert.equal(row.sessionCount, 2);
+		assert.equal(row.findingCount, 3);
+		assert.equal(lp.find((x) => x.id === other.id).findingCount, 0);
+		assert.equal(lp.find((x) => x.id === other.id).sessionCount, 0);
+	});
+	const d1 = detachSession(st, "sess-b", pid);
+	const d2 = detachSession(st, "sess-b");
+	ok("项目解绑：归属匹配才解绑，重复解绑幂等", () => {
+		assert.equal(d1.detached, true);
+		assert.equal(d2.detached, false);
+		assert.equal(getProjectBySession(st, "sess-b"), undefined);
+	});
+	attachSession(st, pid, "sess-b", { mode: "code-audit" });
+	removeProject(st, pid);
+	ok("项目删除：级联解除挂接但保留会话与 findings", () => {
+		assert.equal(getProject(st, pid), undefined);
+		assert.equal(getProjectBySession(st, "sess-a"), undefined);
+		assert.equal(getFinding(st, "sess-a", "pentest-1").title, "SQL注入");
+		let threw = false;
+		try { removeProject(st, pid); } catch { threw = true; }
+		assert.ok(threw);
+	});
+
+	// 端点分发
+	const pj = await dispatch(null, st, "projects.save", { name: "端点项目", targets: "t.example.com" });
+	const eid = pj.project.id;
+	const at = await dispatch(null, st, "projects.attach", { projectId: eid, sessionId: "sess-a", mode: "pentest" });
+	const got = await dispatch(null, st, "projects.get", { projectId: eid });
+	const byS = await dispatch(null, st, "projects.bySession", { sessionId: "sess-a" });
+	const byNone = await dispatch(null, st, "projects.bySession", { sessionId: "sess-none" });
+	const ls = await dispatch(null, st, "projects.list", {});
+	const dt = await dispatch(null, st, "projects.detach", { sessionId: "sess-a" });
+	const rm = await dispatch(null, st, "projects.remove", { projectId: eid });
+	let getMissingErr = "";
+	try { await dispatch(null, st, "projects.get", { projectId: "pj-nope" }); } catch (e) { getMissingErr = e.message; }
+	ok("projects.* 端点：save/attach/get/bySession/list/detach/remove 全链", () => {
+		assert.equal(pj.ok, true);
+		assert.equal(at.ok, true);
+		assert.equal(got.project.name, "端点项目");
+		assert.equal(got.sessions.length, 1);
+		assert.equal(got.list.total, 2);
+		assert.equal(got.stats.sessionCount, 1);
+		assert.equal(byS.project.id, eid);
+		assert.equal(byNone.project, null);
+		assert.ok(ls.projects.some((x) => x.id === eid));
+		assert.equal(dt.detached, true);
+		assert.equal(rm.ok, true);
+		assert.match(getMissingErr, /项目不存在/);
+	});
+	st.close();
+}
 
 console.log(`\nall ${passed} tests passed`);

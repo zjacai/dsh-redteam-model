@@ -16,7 +16,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import os from "node:os";
 import { defineTool } from "@deepseek-ai/dsh-tools";
-import { openStore, registerFinding, updateFinding, removeFinding, getFinding, listFindings, listFindingsAll, groupByTarget, groupByTargetAll, computeStats, computeStatsAll, modeCounts, modeCountsAll, ledgerOverview, ledgerOverviewAll, getMeta, setMeta, SEVERITIES, STATUSES, MODE_STATUSES, ALL_STATUSES, EVIDENCE_LEVELS, SOURCE_ORIGINS, statusesOf } from "./store.js";
+import { openStore, registerFinding, updateFinding, removeFinding, getFinding, listFindings, listFindingsAll, groupByTarget, groupByTargetAll, computeStats, computeStatsAll, modeCounts, modeCountsAll, ledgerOverview, ledgerOverviewAll, getMeta, setMeta, listProjects, getProject, saveProject, removeProject, attachSession, detachSession, getProjectBySession, listProjectSessions, listProjectFindings, projectOverview, SEVERITIES, STATUSES, MODE_STATUSES, ALL_STATUSES, EVIDENCE_LEVELS, SOURCE_ORIGINS, PROJECT_STATUSES, statusesOf } from "./store.js";
 
 const name = "dsh-redteam-results";
 const inject = ["tools", "webServer", "webRuntime", "agentPresets"];
@@ -282,6 +282,32 @@ export async function dispatch(ctx, st, endpoint, payload) {
 		const updated = updateFinding(st, sessionId, finding.mode, id, { status: p.status, verifyNote: String(p.verifyNote ?? "") || undefined });
 		return { ok: true, id: updated.id, status: updated.status, verifyNote: updated.verifyNote };
 	}
+	if (endpoint === "projects.list") {
+		return { projects: listProjects(st) };
+	}
+	if (endpoint === "projects.get") {
+		const id = String(p.projectId ?? p.id ?? "");
+		const project = getProject(st, id);
+		if (!project) throw new Error(`项目不存在：${id}`);
+		return { project, sessions: listProjectSessions(st, id), list: listProjectFindings(st, id, p), stats: projectOverview(st, id) };
+	}
+	if (endpoint === "projects.save") {
+		const r = saveProject(st, p);
+		return { ok: true, project: r.project, created: r.created };
+	}
+	if (endpoint === "projects.remove") {
+		return { ok: true, ...removeProject(st, String(p.projectId ?? p.id ?? "")) };
+	}
+	if (endpoint === "projects.attach") {
+		return attachSession(st, String(p.projectId ?? p.id ?? ""), String(p.sessionId ?? ""), { mode: String(p.mode ?? ""), note: String(p.note ?? "") });
+	}
+	if (endpoint === "projects.detach") {
+		return { ok: true, ...detachSession(st, String(p.sessionId ?? ""), p.projectId !== undefined ? String(p.projectId) : undefined) };
+	}
+	if (endpoint === "projects.bySession") {
+		const project = getProjectBySession(st, String(p.sessionId ?? ""));
+		return { project: project ?? null };
+	}
 	throw new Error(`unknown endpoint ${endpoint}`);
 }
 
@@ -423,6 +449,38 @@ function apply(ctx) {
 			if (!session) return Promise.resolve({ ok: false, error: "无法解析当前会话" });
 			removeFinding(theStore(), session.id, args.id);
 			return Promise.resolve({ ok: true, id: args.id });
+		}
+	}));
+	ctx.tools.register(defineTool({
+		name: "redteam_project",
+		description: "项目层 engagement 档案：新建/更新项目档案（名称/委托方/授权范围/目标清单/备注/状态）并把当前会话挂入项目（同项目多会话多模式成果按项目聚合，供项目视图与跨会话报告使用）；detach=true 仅解绑当前会话。",
+		parameters: {
+			project_id: { type: "string", description: "项目 id（省略=新建；给出则更新并挂入当前会话）" },
+			name: { type: "string", description: "项目名称（新建必填）" },
+			client: { type: "string", description: "委托方/客户" },
+			scope: { type: "string", description: "授权范围说明（授权语境/起止时间/禁止项）" },
+			targets: { type: "string", description: "项目目标清单（域名/IP/仓库/资产，逗号或换行分隔）" },
+			notes: { type: "string", description: "备注" },
+			status: { type: "string", enum: PROJECT_STATUSES, description: "项目状态：active 进行中 / paused 暂停 / closed 已收口" },
+			detach: { type: "boolean", description: "true=仅解绑当前会话，不建档/不改档" }
+		},
+		output: {
+			schema: { type: "object", additionalProperties: true, properties: { ok: { type: "boolean", required: true } } },
+			render: (_a, v) => [{ type: "text", text: v.ok
+				? (v.detached ? `会话已从项目解绑${v.projectId ? `（${v.projectId}）` : ""}` : `项目档案已保存：${v.project?.name}（${v.project?.id}）${v.attached ? "｜当前会话已挂入" : ""}`)
+				: `项目操作失败：${v.error}` }]
+		},
+		execute(args, exec) {
+			const session = sessionOf(ctx, exec);
+			if (!session) return Promise.resolve({ ok: false, error: "无法解析当前会话" });
+			try {
+				if (args.detach) return Promise.resolve({ ok: true, ...detachSession(theStore(), session.id) });
+				const saved = saveProject(theStore(), { id: args.project_id, name: args.name, client: args.client, scope: args.scope, targets: args.targets, notes: args.notes, status: args.status });
+				const att = attachSession(theStore(), saved.project.id, session.id, { mode: session.mode });
+				return Promise.resolve({ ok: true, project: saved.project, created: saved.created, attached: true, movedFrom: att.movedFrom });
+			} catch (e) {
+				return Promise.resolve({ ok: false, error: e?.message ?? String(e) });
+			}
 		}
 	}));
 	//#endregion
