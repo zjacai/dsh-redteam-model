@@ -38,7 +38,9 @@ for (const p of ["dsh-system-prompt", "dsh-tools", "dsh-skill", "dsh-commands", 
 	"dsh-subagent", "dsh-user-questions", "dsh-shell", "dsh-compaction", "dsh-goal", "dsh-web",
 	"dsh-llm", "dsh-session", "dsh-fs-local", "dsh-subprocess", "dsh-jobs-local", "dsh-agent"]) {
 	const mod = await load(p);
-	providers[p] = mod.default ?? mod;
+	const provider = mod.default ?? mod;
+	// 宿主 0.3.0 起 dsh-session 仅剩数据/校验工具导出（会话服务由宿主其它包提供），无插件 apply——离线桩跳过。
+	if (typeof provider === "function" || typeof provider?.apply === "function") providers[p] = provider;
 }
 const ShellEnv = await import(pathToFileURL(path.join(RUNTIME, "@deepseek-ai", "dsh-shell-env", "lib", "index.js")).href);
 // 0.1.7 适配：dsh-agent-presets（提供 standingKeyFor 离线挂载）在 0.1.7 拆分为
