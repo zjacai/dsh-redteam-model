@@ -17,7 +17,7 @@ import os from "node:os";
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import { openStore, markCell, markStage, getCoverage, clearCoverage, addTarget, listTargets, removeTarget, switchTarget, addChainNode, addChainEdge, listChain, clearChain, CHAIN_NODE_KINDS, CHAIN_EDGE_TYPES, chainKindLabel, CELL_STATES, STAGE_STATES, TARGET_KINDS, targetKindLabel, saveMethod, listMethods, getMethod, removeMethod, copyMethod, exportMethods, importMethods, saveCap, listCaps, removeCap, exportCaps, importCaps, recordMiss, missSummary } from "./store.js";
 import { TAXONOMIES, ATLAS_MODES, locate } from "./taxonomy.js";
-import { validateMethod, methodRunMessage, inferTargetKind, METHOD_LIMITS } from "./method.js";
+import { validateMethod, methodRunMessage, methodDrift, taxonomyVersion, inferTargetKind, METHOD_LIMITS } from "./method.js";
 
 const name = "dsh-attack-atlas";
 const inject = ["tools", "webServer", "webRuntime", "agentPresets"];
@@ -726,12 +726,16 @@ export async function dispatch(ctx, st, endpoint, payload) {
 	if (endpoint === "methods.list") {
 		const mode = String(p.mode ?? "");
 		if (!mode) throw new Error("mode required");
-		return { methods: listMethods(st, mode) };
+		const baseList = TAXONOMIES[mode];
+		const taxList = baseList && !baseList.pending ? taxonomyWithCaps(st, baseList, mode) : undefined;
+		return { methods: listMethods(st, mode).map((m) => ({ ...m, ...(taxList ? { drift: methodDrift(m, taxList) } : {}) })) };
 	}
 	if (endpoint === "methods.get") {
 		const m = getMethod(st, String(p.id ?? ""));
 		if (!m) throw new Error(`模板不存在：${p.id}`);
-		return { method: m };
+		const baseGet = TAXONOMIES[m.mode];
+		const taxGet = baseGet && !baseGet.pending ? taxonomyWithCaps(st, baseGet, m.mode) : undefined;
+		return { method: { ...m, ...(taxGet ? { drift: methodDrift(m, taxGet) } : {}) } };
 	}
 	if (endpoint === "methods.validate") {
 		const mode = String(p.mode ?? "");
@@ -739,7 +743,7 @@ export async function dispatch(ctx, st, endpoint, payload) {
 		if (!base || base.pending) throw new Error(`模式 ${mode} 的体系编排中`);
 		const taxonomy = taxonomyWithCaps(st, base, mode);
 		const v = validateMethod(p.name, p.graph, taxonomy);
-		return { ok: true, errors: v.errors, warnings: v.warnings, hints: v.hints, graph: v.graph };
+		return { ok: true, errors: v.errors, warnings: v.warnings, hints: v.hints, graph: v.graph, taxVersion: taxonomyVersion(base) };
 	}
 	if (endpoint === "methods.save") {
 		const mode = String(p.mode ?? "");
@@ -748,14 +752,18 @@ export async function dispatch(ctx, st, endpoint, payload) {
 		const taxonomy = taxonomyWithCaps(st, base, mode);
 		const v = validateMethod(p.name, p.graph, taxonomy);
 		if (v.errors.length) return { ok: false, error: `结构问题（修正后才能保存）：\n- ${v.errors.join("\n- ")}` };
-		const saved = saveMethod(st, { id: p.id ? String(p.id) : undefined, mode, name: v.name, target: p.target, notes: p.notes, graph: v.graph });
-		return { ok: true, id: saved.id, created: saved.created, warnings: v.warnings, hints: v.hints };
+		const taxVersion = taxonomyVersion(base);
+		const saved = saveMethod(st, { id: p.id ? String(p.id) : undefined, mode, name: v.name, target: p.target, notes: p.notes, graph: v.graph, taxVersion });
+		return { ok: true, id: saved.id, created: saved.created, rev: saved.rev, taxVersion: saved.taxVersion, warnings: v.warnings, hints: v.hints };
 	}
 	if (endpoint === "methods.remove") {
 		return { ok: true, ...removeMethod(st, String(p.id ?? "")) };
 	}
 	if (endpoint === "methods.copy") {
-		return { ok: true, ...copyMethod(st, String(p.id ?? "")) };
+		const srcCp = getMethod(st, String(p.id ?? ""));
+		const baseCp = srcCp ? TAXONOMIES[srcCp.mode] : undefined;
+		const taxVersion = baseCp && !baseCp.pending ? taxonomyVersion(baseCp) : "";
+		return { ok: true, ...copyMethod(st, String(p.id ?? ""), taxVersion) };
 	}
 	if (endpoint === "methods.export") {
 		return { format: "attack-atlas-methods", version: 1, methods: exportMethods(st, p.mode ? String(p.mode) : undefined) };
@@ -774,7 +782,8 @@ export async function dispatch(ctx, st, endpoint, payload) {
 			if (!taxCache[m]) taxCache[m] = taxonomyWithCaps(st, base, m);
 			const v = validateMethod(String(row?.name ?? ""), row?.graph, taxCache[m]);
 			if (v.errors.length) { skippedV.push({ name: String(row?.name ?? "(无名)"), reason: `结构问题：${v.errors[0]}` }); continue; }
-			checked.push(row);
+			const tv = String(row?.taxVersion ?? "").trim();
+			checked.push(tv ? row : { ...row, taxVersion: taxonomyVersion(base) });
 		}
 		const r = importMethods(st, checked, ATLAS_MODES);
 		return { ok: true, imported: r.imported, skipped: skippedV.concat(r.skipped) };
@@ -803,13 +812,14 @@ export async function dispatch(ctx, st, endpoint, payload) {
 			targets = listTargets(st, sessionId, mode);
 		}
 		const notes = String(p.notes ?? m.notes ?? "").trim().slice(0, METHOD_LIMITS.notes);
+		const drift = methodDrift(m, taxonomy);
 		agent.followup({
 			id: `atlas-method-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
 			role: "user",
 			content: [{ type: "text", text: methodRunMessage(taxonomy, m, { anchor: anchorLines(taxonomy, targets), notes }) }],
 			source: { kind: "user" }
 		});
-		return { ok: true };
+		return { ok: true, drift };
 	}
 	if (endpoint === "atlas.trigger") {
 		const sessionId = String(p.sessionId ?? "");

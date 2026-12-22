@@ -7,7 +7,32 @@
 //   3) methodRunMessage —— 运行信封：目标锚定 + 辅助需求 + 分层步骤序列 + 知识手册锚点。
 // 体系演进兼容：模板引用的 ref 运行时失配 → 降级为纯标签步骤（不崩、不静默丢失）。
 
+import crypto from "node:crypto";
 import { locate } from "./taxonomy.js";
+
+/** 图谱体系版本指纹：内置 taxonomy 结构骨架（阶段/形态/主类/子项 id 序）的 sha256 前 12 位。
+ *  标签文案与 caps 用户数据不入指纹——锚定的是「体系结构」而非措辞或用户自定义。 */
+export function taxonomyVersion(taxonomy) {
+	const skeleton = {
+		stages: (taxonomy?.stages ?? []).map((s) => s.id),
+		forms: (taxonomy?.forms ?? []).map((f) => f.id),
+		categories: (taxonomy?.categories ?? []).map((c) => ({ id: c.id, items: (c.items ?? []).map((i) => i.id) }))
+	};
+	return crypto.createHash("sha256").update(JSON.stringify(skeleton)).digest("hex").slice(0, 12);
+}
+
+/** 版本漂移检测：保存时体系版本 vs 当前，及 tax 节点引用失配清单。纯函数。 */
+export function methodDrift(method, taxonomy) {
+	const current = taxonomyVersion(taxonomy);
+	const saved = String(method?.taxVersion ?? "");
+	const taxChanged = !!saved && saved !== current;
+	const missing = [];
+	for (const node of normalizeGraph(method?.graph).nodes) {
+		if (node.nt !== "tax") continue;
+		if (!locate(taxonomy, node.ref)) missing.push({ id: node.id, ref: node.ref, label: node.label || node.ref });
+	}
+	return { drifted: taxChanged || missing.length > 0, taxChanged, saved: saved || current, current, missing };
+}
 
 export const METHOD_LIMITS = {
 	name: 40,
@@ -180,9 +205,12 @@ export function methodRunMessage(taxonomy, method, opts) {
 	const layered = layerMethod(method.graph);
 	const byId = {};
 	for (const n of normalizeGraph(method.graph).nodes) byId[n.id] = n;
+	const drift = methodDrift(method, taxonomy);
 	const lines = [
 		`[AttackAtlas·自定义方法论运行] 按用户自定义方法论推进本战役（替代默认全流程；速率与红线仍照 playbook 执行）。`,
 		`方法论：「${method.name}」（${taxonomy.label}模式）`,
+		`方法论锚定：rev ${Number(method.rev) > 0 ? method.rev : 1} ｜ 图谱体系版本 ${drift.saved}${drift.taxChanged ? `（当前 ${drift.current}）` : ""}`,
+		...(drift.drifted ? [`版本漂移提示：${drift.taxChanged ? `保存时图谱体系版本 ${drift.saved}，当前 ${drift.current}` : `图谱体系版本 ${drift.current}`}${drift.missing.length ? `；引用已失配步骤 ${drift.missing.length} 个（${drift.missing.map((x) => x.label).join("、")}），按标签意图降级执行` : ""}。`] : []),
 		opts.anchor,
 		`辅助需求：${opts.notes ? opts.notes : "（无）"}`,
 		"执行纪律：",

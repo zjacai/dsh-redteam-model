@@ -212,6 +212,50 @@ export function parseSemgrepJson(raw, cap = 200) {
 	};
 }
 
+const SARIF_LEVEL = { ERROR: "error", WARNING: "warning", INFO: "note" };
+
+/** 由 semgrep --json 输出构造 SARIF 2.1.0 日志（纯函数）：与对账同口径按 rule|file|line 去重，全量输出不截断。 */
+export function buildSarif(raw, meta = {}) {
+	let j;
+	try { j = JSON.parse(raw); } catch { return { ok: false, error: "semgrep 输出非 JSON（无法生成 SARIF）" }; }
+	const results = Array.isArray(j.results) ? j.results : [];
+	const seen = new Set();
+	const rules = new Map();
+	const sarifResults = [];
+	for (const r of results) {
+		const rule = String(r.check_id ?? "?");
+		const sev = String(r.extra?.severity ?? "?");
+		const file = String(r.path ?? "?");
+		const line = r.start?.line ?? 0;
+		const k = `${rule}|${file}|${line}`;
+		if (seen.has(k)) continue;
+		seen.add(k);
+		const msg = String(r.extra?.message ?? "");
+		if (!rules.has(rule)) {
+			rules.set(rule, { id: rule, shortDescription: { text: (msg || rule).slice(0, 200) }, properties: { severity: sev } });
+		}
+		sarifResults.push({
+			ruleId: rule,
+			level: SARIF_LEVEL[sev] ?? "warning",
+			message: { text: (msg || rule).slice(0, 500) },
+			locations: [{ physicalLocation: { artifactLocation: { uri: file.replace(/\\/g, "/") }, region: { startLine: line > 0 ? line : 1 } } }]
+		});
+	}
+	return {
+		ok: true,
+		results: sarifResults.length,
+		sarif: {
+			$schema: "https://json.schemastore.org/sarif-2.1.0.json",
+			version: "2.1.0",
+			runs: [{
+				tool: { driver: { name: "semgrep", informationUri: "https://semgrep.dev", rules: [...rules.values()] } },
+				results: sarifResults,
+				properties: { layer: meta.layer ?? "", target: meta.target ?? "", generatedAt: meta.generatedAt ?? new Date().toISOString() }
+			}]
+		}
+	};
+}
+
 function ensureDirs(workspace) {
 	fs.mkdirSync(path.join(workspace, "artifacts", "scans"), { recursive: true });
 }
@@ -277,11 +321,19 @@ export async function runSemgrep({ workspace, target, layer = "builtin-java", ru
 	if (proc.error) return { ok: false, error: `执行失败：${proc.error.message}` };
 	const parsed = parseSemgrepJson(proc.stdout ? proc.stdout.toString() : "", cap);
 	if (!parsed.ok) return { ok: false, error: parsed.error };
-	fsx.writeFileSync(outFile, proc.stdout.toString());
+	const rawOut = proc.stdout.toString();
+	fsx.writeFileSync(outFile, rawOut);
+	const sarifBuilt = buildSarif(rawOut, { layer, target: String(target) });
+	let sarifFile = "";
+	if (sarifBuilt.ok) {
+		sarifFile = path.join(workspace, "artifacts", "scans", `semgrep-${ts}.sarif`);
+		fsx.writeFileSync(sarifFile, JSON.stringify(sarifBuilt.sarif, null, 2));
+	}
 	const evidenceId = nextEvidenceId(fsx, workspace);
-	appendEvidence(fsx, workspace, evidenceId, `${cmdStr}（规则层 ${layer}：${configs.join("、")}）`, path.relative(workspace, outFile));
+	const fileList = sarifFile ? `${path.relative(workspace, outFile)}；${path.relative(workspace, sarifFile)}` : path.relative(workspace, outFile);
+	appendEvidence(fsx, workspace, evidenceId, `${cmdStr}（规则层 ${layer}：${configs.join("、")}）`, fileList);
 	const reconciled = appendReconcile(fsx, workspace, parsed.hits);
-	return { ok: true, evidenceId, file: path.relative(workspace, outFile), layer, total: parsed.total, unique: parsed.unique, bySeverity: parsed.bySeverity, reconciled, summaryText: parsed.summaryText };
+	return { ok: true, evidenceId, file: path.relative(workspace, outFile), ...(sarifFile ? { sarifFile: path.relative(workspace, sarifFile) } : {}), layer, total: parsed.total, unique: parsed.unique, bySeverity: parsed.bySeverity, reconciled, summaryText: parsed.summaryText };
 }
 
 const name = "semgrep-audit";

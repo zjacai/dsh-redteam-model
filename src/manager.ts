@@ -157,6 +157,7 @@ export function scanPlugins(root = locateRoot()): PluginDescriptor[] {
   const names = readdirSync(pluginsRoot, { withFileTypes: true })
     .filter(entry => entry.isDirectory())
     .map(entry => entry.name)
+    .filter(name => !name.startsWith('.') && name !== 'node_modules')
     .filter(name => existsSync(path.join(pluginsRoot, name, 'package.json')))
     .sort()
   return names.map((name) => {

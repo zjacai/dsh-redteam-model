@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { parseSemgrepJson, buildArgs, findRefsDir, appendReconcile, runSemgrep, runProcess, machinePressure, machineGate, RULE_LAYERS } from "../lib/index.js";
+import { parseSemgrepJson, buildSarif, buildArgs, findRefsDir, appendReconcile, runSemgrep, runProcess, machinePressure, machineGate, RULE_LAYERS } from "../lib/index.js";
 
 let pass = 0, fail = 0;
 const ok = (label, cond) => { if (cond) { pass++; console.log(`ok   ${label}`); } else { fail++; console.log(`FAIL ${label}`); } };
@@ -25,6 +25,26 @@ const ok = (label, cond) => { if (cond) { pass++; console.log(`ok   ${label}`); 
 	const capped = parseSemgrepJson(JSON.stringify({ results: Array.from({ length: 500 }, (_, i) => ({ check_id: "r" + i, path: "a.java", start: { line: i }, extra: { severity: "ERROR", message: "m" } })) }), 50);
 	ok("解析：展示截断（500 命中展示 50，unique 全计）", capped.hits.length === 50 && capped.unique === 500);
 	ok("解析：非 JSON 拒绝", parseSemgrepJson("not json").ok === false);
+}
+
+// 1b. SARIF 2.1.0：结构/level 映射/去重/rules 去重/uri 正斜杠/startLine 兜底
+{
+	const raw = JSON.stringify({
+		results: [
+			{ check_id: "java.sqli", path: "src\\Main.java", start: { line: 10 }, extra: { severity: "ERROR", message: "SQL injection sink" } },
+			{ check_id: "java.sqli", path: "src\\Main.java", start: { line: 10 }, extra: { severity: "ERROR", message: "dup" } },
+			{ check_id: "php.cmd", path: "app/x.php", start: { line: 0 }, extra: { severity: "WARNING", message: "command exec" } },
+			{ check_id: "generic.info", path: "a.txt", start: { line: 2 }, extra: { severity: "INFO", message: "" } },
+			{ check_id: "other.sev", path: "b.txt", start: { line: 3 }, extra: { severity: "CRITICAL", message: "m" } }
+		],
+		errors: []
+	});
+	const b = buildSarif(raw, { layer: "builtin-java", target: "/repo", generatedAt: "2026-01-01T00:00:00.000Z" });
+	const run = b.ok && b.sarif?.runs?.[0];
+	ok("SARIF：2.1.0 头部 + driver/rules 去重", b.ok && b.sarif.version === "2.1.0" && run.tool.driver.name === "semgrep" && run.tool.driver.rules.length === 4 && run.tool.driver.rules[0].id === "java.sqli");
+	ok("SARIF：results 去重（4 条）与 level 映射", b.results === 4 && run.results.length === 4 && run.results[0].level === "error" && run.results[1].level === "warning" && run.results[2].level === "note" && run.results[3].level === "warning");
+	ok("SARIF：uri 正斜杠 + startLine 兜底 ≥1 + 元信息", run.results[0].locations[0].physicalLocation.artifactLocation.uri === "src/Main.java" && run.results[1].locations[0].physicalLocation.region.startLine === 1 && run.properties.layer === "builtin-java" && run.properties.target === "/repo" && run.properties.generatedAt === "2026-01-01T00:00:00.000Z");
+	ok("SARIF：非 JSON 拒绝", buildSarif("not json").ok === false);
 }
 
 // 2. 参数构造：规则层→--config 路径；custom 用 rulesPath
@@ -72,6 +92,12 @@ const ok = (label, cond) => { if (cond) { pass++; console.log(`ok   ${label}`); 
 		fsMod: fs, refsCandidates: [refs], hasBinFn: () => true
 	});
 	ok("运行：产物 JSON 落盘 + 证据行 + 对账双写", r.ok && r.total === 1 && r.reconciled === 1 && fs.existsSync(path.join(ws, "artifacts", "scans")) && fs.readFileSync(path.join(ws, "evidence-index.md"), "utf8").includes("semgrep scan --json"));
+	ok("运行：SARIF 同步落盘 + sarifFile + 证据行列双产物", (() => {
+		if (!r.sarifFile || !r.sarifFile.endsWith(".sarif")) return false;
+		const sarif = JSON.parse(fs.readFileSync(path.join(ws, r.sarifFile), "utf8"));
+		const ev = fs.readFileSync(path.join(ws, "evidence-index.md"), "utf8");
+		return sarif.version === "2.1.0" && sarif.runs[0].results.length === 1 && sarif.runs[0].results[0].ruleId === "r.a" && ev.includes(r.file) && ev.includes(r.sarifFile) && ev.includes("；");
+	})());
 	ok("运行：证据编号自增格式", /^E\d+$/.test(r.evidenceId));
 	const r2 = await runSemgrep({ workspace: ws, target, layer: "custom", rulesPath: "/no/such.yml", spawnFn: () => ({ status: 0, stdout: "{}" }), fsMod: fs, refsCandidates: [refs], hasBinFn: () => true });
 	ok("运行：custom 规则路径不存在拒绝", r2.ok === false && r2.error.includes("规则路径不存在"));

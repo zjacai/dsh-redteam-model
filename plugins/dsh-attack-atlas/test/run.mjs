@@ -697,7 +697,7 @@ await ok("派单 refHint：pentest: 前缀与 pb 章节两条路径", () => {
 
 //#region 自定义工作方法论
 
-import { validateMethod, layerMethod, methodRunMessage, inferTargetKind } from "../lib/method.js";
+import { validateMethod, layerMethod, methodRunMessage, inferTargetKind, taxonomyVersion, methodDrift } from "../lib/method.js";
 
 const G = (nodes, edges) => ({ nodes, edges });
 const N = (id, ref, extra = {}) => Object.assign({ id, ref, label: ref, note: "", x: 0, y: 0 }, extra);
@@ -760,6 +760,76 @@ await ok("methodRunMessage：主类展开/子项知识锚/失配降级/备注/�
 	assert.equal(inferTargetKind("内部oa系统"), "other");
 });
 
+await ok("taxonomyVersion / methodDrift：骨架指纹稳定且结构敏感；漂移分支", () => {
+	const tax = TAXONOMIES.pentest;
+	const v1 = taxonomyVersion(tax);
+	assert.match(v1, /^[a-f0-9]{12}$/);
+	assert.equal(taxonomyVersion({ ...tax }), v1);
+	const mutated = { ...tax, categories: tax.categories.map((c, i) => i === 0 ? { ...c, items: c.items.slice(1) } : c) };
+	assert.notEqual(taxonomyVersion(mutated), v1, "子项增删改变指纹");
+	const relabeled = { ...tax, categories: tax.categories.map((c) => ({ ...c, label: c.label + "X" })) };
+	assert.equal(taxonomyVersion(relabeled), v1, "标签文案不入指纹");
+	assert.deepEqual(methodDrift({ name: "x", graph: G([N("n1", "injection"), N("n2", "ghost/ghost")], []) }, tax), {
+		drifted: true, taxChanged: false, saved: v1, current: v1, missing: [{ id: "n2", ref: "ghost/ghost", label: "ghost/ghost" }]
+	});
+	const clean = methodDrift({ name: "x", graph: G([N("n1", "injection")], []), taxVersion: v1 }, tax);
+	assert.equal(clean.drifted, false);
+	const stale = methodDrift({ name: "x", graph: G([N("n1", "injection")], []), taxVersion: "000000000000" }, tax);
+	assert.equal(stale.drifted, true);
+	assert.equal(stale.taxChanged, true);
+	assert.equal(stale.saved, "000000000000");
+	const unanchored = methodDrift({ name: "x", graph: G([N("n1", "injection")], []) }, tax);
+	assert.equal(unanchored.drifted, false, "旧模板未锚定不报漂移");
+});
+
+await ok("methodRunMessage：锚定行与漂移提示分级输出", () => {
+	const tax = TAXONOMIES.pentest;
+	const tv = taxonomyVersion(tax);
+	const okMsg = methodRunMessage(tax, { name: "a", rev: 3, taxVersion: tv, graph: G([N("a", "injection")], []) }, { anchor: "x", notes: "" });
+	assert.ok(okMsg.includes(`方法论锚定：rev 3 ｜ 图谱体系版本 ${tv}`));
+	assert.ok(!okMsg.includes("版本漂移提示"));
+	const staleMsg = methodRunMessage(tax, { name: "a", rev: 2, taxVersion: "000000000000", graph: G([N("a", "injection")], []) }, { anchor: "x", notes: "" });
+	assert.ok(staleMsg.includes(`方法论锚定：rev 2 ｜ 图谱体系版本 000000000000（当前 ${tv}）`));
+	assert.ok(staleMsg.includes("版本漂移提示：保存时图谱体系版本 000000000000"));
+	const missMsg = methodRunMessage(tax, { name: "a", graph: G([N("a", "old/x")], []) }, { anchor: "x", notes: "" });
+	assert.ok(missMsg.includes(`方法论锚定：rev 1 ｜ 图谱体系版本 ${tv}`));
+	assert.ok(missMsg.includes("引用已失配步骤 1 个（old/x），按标签意图降级执行"));
+});
+
+await ok("版本锚定：save rev 自增/taxVersion 落库；get/list 带 drift；copy/import 锚定", async () => {
+	const st = openStore(":memory:");
+	const graph = G([N("n1", "injection")], []);
+	const s1 = saveMethod(st, { mode: "pentest", name: "锚", graph, taxVersion: "abc123" });
+	assert.equal(s1.rev, 1);
+	assert.equal(s1.taxVersion, "abc123");
+	const s2 = saveMethod(st, { id: s1.id, mode: "pentest", name: "锚2", graph, taxVersion: "abc123" });
+	assert.equal(s2.rev, 2);
+	assert.equal(getMethod(st, s1.id).rev, 2);
+	assert.equal(getMethod(st, s1.id).taxVersion, "abc123");
+	assert.equal(listMethods(st, "pentest")[0].rev, 2);
+	const exp = exportMethods(st, "pentest");
+	assert.equal(exp[0].taxVersion, "abc123");
+	assert.equal(exp[0].rev, 2);
+	const tv = taxonomyVersion(TAXONOMIES.pentest);
+	const dv = await dispatch(null, st, "methods.save", { mode: "pentest", name: "端点", graph });
+	assert.equal(dv.rev, 1);
+	assert.equal(dv.taxVersion, tv);
+	const got = await dispatch(null, st, "methods.get", { id: dv.id });
+	assert.equal(got.method.drift.drifted, false);
+	const listed = await dispatch(null, st, "methods.list", { mode: "pentest" });
+	assert.ok(listed.methods.every((m) => m.drift));
+	const cp = await dispatch(null, st, "methods.copy", { id: dv.id });
+	const cpM = getMethod(st, cp.id);
+	assert.equal(cpM.taxVersion, tv);
+	assert.equal(cpM.rev, 1);
+	const imp = await dispatch(null, st, "methods.import", { methods: [{ mode: "pentest", name: "旧导出", graph }] });
+	assert.equal(getMethod(st, imp.imported[0].id).taxVersion, tv);
+	const stale = await dispatch(null, st, "methods.import", { methods: [{ mode: "pentest", name: "旧体系", graph, taxVersion: "000000000000" }] });
+	const staleM = await dispatch(null, st, "methods.get", { id: stale.imported[0].id });
+	assert.equal(staleM.method.drift.taxChanged, true);
+	st.close();
+});
+
 await ok("模板存储：保存/列表/读取/复制/删除；upsert 保 id 不增行", () => {
 	const st = openStore(":memory:");
 	const g = G([N("n1", "injection"), N("n2", "access")], [{ src: "n1", dst: "n2" }]);
@@ -816,6 +886,7 @@ await ok("methods.run：信封注入 + 目标自动登记不重复 + 模式不�
 	await assert.rejects(() => dispatch(null, st, "methods.run", { id: "m-nope", sessionId: SID, mode: "pentest" }), /模板不存在/);
 	const r = await dispatch(fakeCtx, st, "methods.run", { id: s.id, sessionId: SID, mode: "pentest", target: "example.com", notes: "重点登录口" });
 	assert.equal(r.ok, true);
+	assert.equal(r.drift.drifted, false);
 	assert.equal(sent.length, 1);
 	const text = sent[0].content[0].text;
 	assert.ok(text.includes("「凭据链」"));

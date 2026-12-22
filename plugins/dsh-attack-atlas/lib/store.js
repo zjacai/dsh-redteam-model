@@ -78,6 +78,8 @@ CREATE TABLE IF NOT EXISTS methods (
 	target     TEXT NOT NULL DEFAULT '',
 	notes      TEXT NOT NULL DEFAULT '',
 	graph      TEXT NOT NULL,
+	tax_version TEXT NOT NULL DEFAULT '',
+	rev        INTEGER NOT NULL DEFAULT 0,
 	created_at TEXT NOT NULL,
 	updated_at TEXT NOT NULL,
 	PRIMARY KEY (id)
@@ -184,6 +186,9 @@ export function openStore(dbPath) {
 	if (legacy) copyLegacy(db);
 	// 旧 targets 表补 active 列
 	try { db.exec("ALTER TABLE targets ADD COLUMN active INTEGER NOT NULL DEFAULT 0"); } catch { /* 列已存在 */ }
+	// 旧 methods 表补版本锚定列（tax_version/rev）
+	try { db.exec("ALTER TABLE methods ADD COLUMN tax_version TEXT NOT NULL DEFAULT ''"); } catch { /* 列已存在 */ }
+	try { db.exec("ALTER TABLE methods ADD COLUMN rev INTEGER NOT NULL DEFAULT 0"); } catch { /* 列已存在 */ }
 	// 激活自愈（幂等，每次打开执行）：任何 (会话,模式) 组若无激活目标——迁移竞态或旧版本进程并发写
 	// （旧代码 INSERT 不含 active 列、默认 0）的残留——锚定最小 seq。一次性回填盖不住这类漂移。
 	db.exec("UPDATE targets SET active = 1 WHERE rowid IN (SELECT MIN(rowid) FROM targets WHERE (session_id, mode) IN (SELECT session_id, mode FROM targets GROUP BY session_id, mode HAVING MAX(active) = 0) GROUP BY session_id, mode)");
@@ -417,7 +422,7 @@ function newMethodId() {
 }
 
 /** 模板保存（upsert）。graph 为对象；体积/数量硬上限在存储层兜底强制。 */
-export function saveMethod(st, { id, mode, name, target = "", notes = "", graph }) {
+export function saveMethod(st, { id, mode, name, target = "", notes = "", graph, taxVersion = "" }) {
 	const m = String(mode ?? "");
 	const nm = clean(name, 40);
 	if (!m) throw new Error("mode required");
@@ -427,14 +432,16 @@ export function saveMethod(st, { id, mode, name, target = "", notes = "", graph 
 	if (text.length > 64 * 1024) throw new Error("图数据超体积上限");
 	let nodeId = clean(id, 40);
 	if (nodeId && !METHOD_ID_RE.test(nodeId)) throw new Error(`非法模板 id：${nodeId}`);
-	const existing = nodeId ? st.db.prepare("SELECT id, mode FROM methods WHERE id = ?").get(nodeId) : undefined;
+	const existing = nodeId ? st.db.prepare("SELECT id, mode, rev, tax_version FROM methods WHERE id = ?").get(nodeId) : undefined;
 	if (existing && existing.mode !== m) throw new Error(`模板属于 ${existing.mode}，不得跨模式覆盖`);
 	if (!existing) nodeId = newMethodId();
+	const rev = existing ? Number(existing.rev || 0) + 1 : 1;
+	const tv = clean(taxVersion, 24) || String(existing?.tax_version ?? "");
 	st.db.prepare(
-		"INSERT INTO methods (id, mode, name, target, notes, graph, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)\n" +
-		"ON CONFLICT(id) DO UPDATE SET name = excluded.name, target = excluded.target, notes = excluded.notes, graph = excluded.graph, updated_at = excluded.updated_at"
-	).run(nodeId, m, nm, clean(target, 120), clean(notes, 2000), text, now(), now());
-	return { id: nodeId, created: !existing };
+		"INSERT INTO methods (id, mode, name, target, notes, graph, tax_version, rev, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)\n" +
+		"ON CONFLICT(id) DO UPDATE SET name = excluded.name, target = excluded.target, notes = excluded.notes, graph = excluded.graph, tax_version = excluded.tax_version, rev = excluded.rev, updated_at = excluded.updated_at"
+	).run(nodeId, m, nm, clean(target, 120), clean(notes, 2000), text, tv, rev, now(), now());
+	return { id: nodeId, created: !existing, rev, taxVersion: tv };
 }
 
 function parseGraphSafe(text) {
@@ -445,14 +452,14 @@ function parseGraphSafe(text) {
 }
 
 export function listMethods(st, mode) {
-	const rows = st.db.prepare("SELECT id, mode, name, target, notes, graph, updated_at AS updatedAt FROM methods WHERE mode = ? ORDER BY updated_at DESC").all(String(mode));
-	return rows.map((r) => ({ id: r.id, mode: r.mode, name: r.name, target: r.target, notes: r.notes, graph: (() => { try { return JSON.parse(r.graph); } catch { return { nodes: [], edges: [] }; } })(), updatedAt: r.updatedAt, nodeCount: parseGraphSafe(r.graph).nodes }));
+	const rows = st.db.prepare("SELECT id, mode, name, target, notes, graph, tax_version AS taxVersion, rev, updated_at AS updatedAt FROM methods WHERE mode = ? ORDER BY updated_at DESC").all(String(mode));
+	return rows.map((r) => ({ id: r.id, mode: r.mode, name: r.name, target: r.target, notes: r.notes, graph: (() => { try { return JSON.parse(r.graph); } catch { return { nodes: [], edges: [] }; } })(), taxVersion: r.taxVersion, rev: r.rev, updatedAt: r.updatedAt, nodeCount: parseGraphSafe(r.graph).nodes }));
 }
 
 export function getMethod(st, id) {
-	const r = st.db.prepare("SELECT id, mode, name, target, notes, graph, updated_at AS updatedAt FROM methods WHERE id = ?").get(String(id ?? ""));
+	const r = st.db.prepare("SELECT id, mode, name, target, notes, graph, tax_version AS taxVersion, rev, updated_at AS updatedAt FROM methods WHERE id = ?").get(String(id ?? ""));
 	if (!r) return undefined;
-	return { id: r.id, mode: r.mode, name: r.name, target: r.target, notes: r.notes, graph: (() => { try { return JSON.parse(r.graph); } catch { return { nodes: [], edges: [] }; } })(), updatedAt: r.updatedAt };
+	return { id: r.id, mode: r.mode, name: r.name, target: r.target, notes: r.notes, graph: (() => { try { return JSON.parse(r.graph); } catch { return { nodes: [], edges: [] }; } })(), taxVersion: r.taxVersion, rev: r.rev, updatedAt: r.updatedAt };
 }
 
 export function removeMethod(st, id) {
@@ -461,18 +468,18 @@ export function removeMethod(st, id) {
 	return { removed: String(id) };
 }
 
-export function copyMethod(st, id) {
+export function copyMethod(st, id, taxVersion = "") {
 	const src = getMethod(st, id);
 	if (!src) throw new Error(`模板不存在：${id}`);
-	return saveMethod(st, { mode: src.mode, name: `${src.name} 副本`, target: src.target, notes: src.notes, graph: src.graph });
+	return saveMethod(st, { mode: src.mode, name: `${src.name} 副本`, target: src.target, notes: src.notes, graph: src.graph, taxVersion });
 }
 
 /** 导出（可按模式）：不含 id/时间戳，graph 展开为对象——跨机器通用格式。 */
 export function exportMethods(st, mode) {
 	const rows = mode
-		? st.db.prepare("SELECT mode, name, target, notes, graph FROM methods WHERE mode = ? ORDER BY updated_at").all(String(mode))
-		: st.db.prepare("SELECT mode, name, target, notes, graph FROM methods ORDER BY mode, updated_at").all();
-	return rows.map((r) => ({ mode: r.mode, name: r.name, target: r.target, notes: r.notes, graph: (() => { try { return JSON.parse(r.graph); } catch { return { nodes: [], edges: [] }; } })() }));
+		? st.db.prepare("SELECT mode, name, target, notes, graph, tax_version AS taxVersion, rev FROM methods WHERE mode = ? ORDER BY updated_at").all(String(mode))
+		: st.db.prepare("SELECT mode, name, target, notes, graph, tax_version AS taxVersion, rev FROM methods ORDER BY mode, updated_at").all();
+	return rows.map((r) => ({ mode: r.mode, name: r.name, target: r.target, notes: r.notes, graph: (() => { try { return JSON.parse(r.graph); } catch { return { nodes: [], edges: [] }; } })(), taxVersion: r.taxVersion, rev: r.rev }));
 }
 
 /** 导入：逐行校验（mode 白名单/graph 形状/数量上限），坏行跳过并说明原因；id 一律重新生成。 */
@@ -491,7 +498,7 @@ export function importMethods(st, rows, validModes) {
 		if (g.nodes.length > 60) { skipped.push({ name: nm, reason: "模块数超上限" }); continue; }
 		const count = st.db.prepare("SELECT COUNT(*) AS n FROM methods WHERE mode = ?").get(m).n;
 		if (count >= METHOD_PER_MODE) { skipped.push({ name: nm, reason: `模式 ${m} 模板数已达上限 ${METHOD_PER_MODE}` }); continue; }
-		const saved = saveMethod(st, { mode: m, name: nm, target: clean(row?.target, 120), notes: clean(row?.notes, 2000), graph: g });
+		const saved = saveMethod(st, { mode: m, name: nm, target: clean(row?.target, 120), notes: clean(row?.notes, 2000), graph: g, taxVersion: clean(row?.taxVersion, 24) });
 		imported.push({ id: saved.id, name: nm, mode: m });
 	}
 	return { imported, skipped };
