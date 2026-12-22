@@ -51,7 +51,8 @@ const PLUGINS = [
 	{ name: "dsh-semgrep-audit", hostPlane: false },
 	{ name: "dsh-webshell-mgr", hostPlane: true },
 	{ name: "dsh-auto-advance", hostPlane: true },
-	{ name: "dsh-trace-vault", hostPlane: true }
+	{ name: "dsh-trace-vault", hostPlane: true },
+	{ name: "dsh-report-assembler", hostPlane: true }
 ];
 const MODE = process.argv[2] ?? "";
 

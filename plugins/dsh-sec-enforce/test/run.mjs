@@ -3,7 +3,7 @@
 import os from "node:os";
 import fs from "node:fs";
 import path from "node:path";
-import { gateLogHasPass, isReportPath, isWritable, scanDangerous, scanRate, scanAsk, buildAskListener, buildGuard, REPORT_GATE, Config } from "../lib/index.js";
+import { gateLogHasPass, isReportPath, isWritable, scanDangerous, scanRate, scanAsk, buildAskListener, buildGuard, REPORT_GATE, Config, EVIDENCE_RANK, pocRefs, safeWorkspaceRef, evidenceIndexImpact, scanFindingUpdate } from "../lib/index.js";
 
 let pass = 0, fail = 0;
 const ok = (label, cond) => { if (cond) { pass++; console.log(`ok   ${label}`); } else { fail++; console.log(`FAIL ${label}`); } };
@@ -313,6 +313,72 @@ function makeGuard(overrides = {}, gateLog = "") {
 	ok("/etc/passwd 读路径不误伤（LFI 验证正路）", scanAsk("curl -s 'http://t/fi/?page=/etc/passwd'") === undefined);
 	ok("代码字符串字面量不误伤（probe: passwd）", scanAsk('echo "probe: passwd"') === undefined);
 	ok("useradd 仍命中", (() => { const r = scanAsk("useradd testx"); return !!r; })());
+}
+
+// 18. evidenceGate（v1.5.0 证据状态机硬化）：纯函数 + guard 分支
+{
+	const cur = { id: "pentest-3", evidenceLevel: "unknown", poc: "", impact: "", evidence: "" };
+	const fileExists = () => false;
+	ok("rank ladder order", EVIDENCE_RANK.unknown < EVIDENCE_RANK.partial && EVIDENCE_RANK.partial < EVIDENCE_RANK.confirmed && EVIDENCE_RANK.confirmed < EVIDENCE_RANK.impact);
+	ok("无 evidenceLevel 入参不拦", scanFindingUpdate(cur, { id: "pentest-3", status: "verified" }, "", fileExists) === undefined);
+	ok("降级/同档自由（unknown→unknown）", scanFindingUpdate(cur, { id: "pentest-3", evidenceLevel: "unknown" }, "", fileExists) === undefined);
+	ok("降级自由（confirmed→partial）", scanFindingUpdate({ ...cur, evidenceLevel: "confirmed" }, { id: "pentest-3", evidenceLevel: "partial" }, "", fileExists) === undefined);
+	ok("找不到现行 finding 放行（交 store 报错）", scanFindingUpdate(undefined, { id: "x-1", evidenceLevel: "impact" }, "", fileExists) === undefined);
+	const blocked = scanFindingUpdate(cur, { id: "pentest-3", evidenceLevel: "partial" }, "", fileExists);
+	ok("unknown→partial 缺证据拦截", typeof blocked === "string" && blocked.includes("疑似 →") && blocked.includes("poc 材料为空"));
+	// partial 达标：poc 非空 + evidence-index 登记本条 id
+	ok("index 登记本条 id → partial 放行", scanFindingUpdate({ ...cur, poc: "curl -s http://t" }, { id: "pentest-3", evidenceLevel: "partial" }, "## 证据\nEV-1 pentest-3 命中记录\n", fileExists) === undefined);
+	// confirmed 需 exp/<id>.py
+	const idxOnly = "## 证据\nEV-1 pentest-3 命中记录\n";
+	const toConfirmed = scanFindingUpdate({ ...cur, evidenceLevel: "partial", poc: "curl -s http://t" }, { id: "pentest-3", evidenceLevel: "confirmed" }, idxOnly, fileExists);
+	ok("partial→confirmed 缺复现脚本拦截", typeof toConfirmed === "string" && toConfirmed.includes("复现脚本缺失"));
+	ok("confirmed 带 exp/<id>.py 放行", scanFindingUpdate({ ...cur, evidenceLevel: "partial", poc: "curl -s http://t" }, { id: "pentest-3", evidenceLevel: "confirmed" }, idxOnly, (rel) => rel === "exp/pentest-3.py") === undefined);
+	ok("confirmed 经 poc 引用 exp/ 放行", scanFindingUpdate({ ...cur, evidenceLevel: "partial", poc: "run exp/pentest-3.py" }, { id: "pentest-3", evidenceLevel: "confirmed" }, idxOnly, (rel) => rel === "exp/pentest-3.py") === undefined);
+	// impact 需 impact 字段或台账影响行
+	const confirmed = { ...cur, evidenceLevel: "confirmed", poc: "run exp/pentest-3.py" };
+	const expFs = (rel) => rel === "exp/pentest-3.py";
+	const toImpact = scanFindingUpdate(confirmed, { id: "pentest-3", evidenceLevel: "impact" }, idxOnly, expFs);
+	ok("confirmed→impact 缺影响证明拦截", typeof toImpact === "string" && toImpact.includes("影响证明缺失"));
+	ok("impact 带 impact 字段放行", scanFindingUpdate(confirmed, { id: "pentest-3", evidenceLevel: "impact", impact: "拖库 3 表" }, idxOnly, expFs) === undefined);
+	ok("impact 经台账影响行放行", scanFindingUpdate(confirmed, { id: "pentest-3", evidenceLevel: "impact" }, `${idxOnly}pentest-3 影响：核心库数据外带\n`, expFs) === undefined);
+	// 助手函数
+	ok("pocRefs 提取相对脚本引用", JSON.stringify(pocRefs("先跑 exp/pentest-3.py 再核 poc/step.sh")) === JSON.stringify(["exp/pentest-3.py", "poc/step.sh"]));
+	ok("pocRefs 拒绝越界与绝对路径", pocRefs("run ../outside/x.py; sh /etc/exploit.sh").length === 0);
+	ok("safeWorkspaceRef 拒绝越界", safeWorkspaceRef(WS, "../x") === null && safeWorkspaceRef(WS, "/etc/passwd") === null);
+	ok("safeWorkspaceRef 解析工作区相对路径", safeWorkspaceRef(WS, "exp/a.py") === path.join(WS, "exp/a.py"));
+	ok("evidenceIndexImpact 行级命中", evidenceIndexImpact("EV-1 pentest-3 影响：拖库\nEV-2 a-1 命中\n", "pentest-3"));
+	ok("evidenceIndexImpact 无影响词不命中", !evidenceIndexImpact("EV-1 pentest-3 命中记录\n", "pentest-3"));
+	// guard 分支：注入 readFinding/readEvidenceIndex
+	function makeEvidenceGuard({ findings = {}, index = "", overrides = {}, withReads = true } = {}) {
+		const logs = [];
+		const guard = buildGuard({
+			config: overrides,
+			readGateLog: () => "",
+			readFinding: withReads ? (_agent, id) => findings[id] : undefined,
+			readEvidenceIndex: withReads ? () => index : undefined,
+			appendLog: (_ws, line) => logs.push(line),
+			resolveMode: (agent) => agent.ctx.scope
+		});
+		return { guard, logs };
+	}
+	const upd = (id, extra = {}) => ({ name: "redteam_finding_update", arguments: { id, ...extra }, agent: fakeAgent("pentest") });
+	{
+		const { guard, logs } = makeEvidenceGuard({ findings: { "pentest-3": cur } });
+		const r = guard(upd("pentest-3", { evidenceLevel: "confirmed" }));
+		ok("guard: unknown→confirmed 缺证据拦", typeof r === "string" && r.includes("证据等级升级被证据门拦截"));
+		ok("guard: 拒绝落 enforce-log 审计", logs.length === 1 && logs[0].includes("pentest") && logs[0].includes("redteam_finding_update"));
+		ok("guard: status 流转不拦（维持验证纪律）", guard(upd("pentest-3", { status: "verified", verifyNote: "三件套齐" })) === undefined);
+		const { guard: g2 } = makeEvidenceGuard({ findings: { "pentest-3": { ...cur, poc: "curl -s http://t" } }, index: "EV-1 pentest-3 命中\n", overrides: {} });
+		ok("guard: index 锚点齐 → partial 放行、confirmed 仍拦（缺 exp）", g2(upd("pentest-3", { evidenceLevel: "partial" })) === undefined && typeof g2(upd("pentest-3", { evidenceLevel: "confirmed" })) === "string");
+	}
+	{
+		const { guard } = makeEvidenceGuard({ withReads: false, findings: {} });
+		ok("guard: 未注入 readFinding 时放行（既有测试兼容 no-op）", guard(upd("pentest-3", { evidenceLevel: "impact" })) === undefined);
+		const { guard: gOff } = makeEvidenceGuard({ findings: { "pentest-3": cur }, overrides: { evidenceGate: false } });
+		ok("guard: evidenceGate=false 关", gOff(upd("pentest-3", { evidenceLevel: "impact" })) === undefined);
+		const { guard: gOther } = makeEvidenceGuard({ findings: { "a-1": cur } });
+		ok("guard: 非安全模式不拦", gOther({ name: "redteam_finding_update", arguments: { id: "a-1", evidenceLevel: "impact" }, agent: fakeAgent("cordis") }) === undefined);
+	}
 }
 
 console.log(fail === 0 ? `\nall ${pass} tests passed` : `\n${fail} FAILED, ${pass} passed`);

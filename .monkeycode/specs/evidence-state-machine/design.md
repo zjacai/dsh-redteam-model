@@ -83,3 +83,17 @@ interface GateDecision {
 
 [^1]: (plugins/dsh-sec-enforce/lib/index.js) — 既有 gates 协议与拦截审计写入路径，本设计复用其结构。
 [^2]: (plugins/dsh-sec-enforce/README.md) — 「拒绝即可修复错误」的定位说明，证据门沿用该交互契约。
+
+## 实现校准（2026-12-22，实施期对齐源码后的事实修订）
+
+- **等级词汇**：store 实际词表是英文 `EVIDENCE_LEVELS = ["unknown","partial","confirmed","impact"]`（dsh-redteam-results/lib/store.js:34），设计文的中文四级按 `unknown=疑似 / partial=已触发未利用 / confirmed=完整利用链 / impact=影响证明` 映射（EVIDENCE_RANK 序同设计序）；拒绝文案用中文展示名，校验一律走英文词表。
+- **拦截点**：sec-enforce 实际无 `gates` 数组/checkToolCall 协议，走 buildGuard 的 `exec.name` 分支（与 reportGate/dangerousOps 同形态）；新增 `redteam_finding_update` 分支 + `evidenceGate` 配置（默认 true）。
+- **门控范围**：只拦 evidenceLevel **升级**（rank 上升）；status→verified 继续走既有验证纪律与 store 规则，不在此门（与设计「仅状态字段放行」一致并显式化）。
+- **现行 finding 来源**：`getFinding(store, sessionId, id)`（agent.session.id 解析），store 懒加载，DB 路径 `~/.dsh/redteam-results/results.db` 与 dsh-redteam-results/本插件三处同步。
+- **工件校验**（scanFindingUpdate 纯函数，导出供测试）：
+  - partial：poc 非空 **且**（poc 引用文件在工作区存在 / evidence-index.md 含本条 id / 证据引用字段非空）——设计文「poc 为内联文本视为无文件证据」细化为：内联文本本身满足 poc 非空，锚点三者其一即可；
+  - confirmed：另需 `exp/<id>.py` 或 poc 引用的 `exp/` 脚本落盘；
+  - impact：另需 impact 字段非空 **或** evidence-index.md 含「本条 id + 影响/impact」行（checkImpact 落地为 evidenceIndexImpact 行级判定，采纳 impact 字段作为等价锚点）。
+- **路径口径**：与 dsh-report-assembler 同款令牌正则（带边界组，防 `/etc/x.sh` 被截成 `etc/x.sh`）；绝对/越界引用一律无效（safeWorkspaceRef）。
+- **兼容性**：readFinding/readEvidenceIndex 为 buildGuard 注入项，缺省 no-op 放行（既有测试与降级场景不受影响）。
+- **测试落位**：实现按插件既有约定放 `plugins/dsh-sec-enforce/test/run.mjs`（自写 harness 第 18 节），设计文所列 `test/evidence-gate.test.mjs` 以该节替代（147/147 通过）。

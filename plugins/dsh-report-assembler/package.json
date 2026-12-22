@@ -1,0 +1,39 @@
+{
+	"name": "@dsh-external/dsh-report-assembler",
+	"version": "1.0.0",
+	"description": "DSH report assembler: one call turns registered redteam findings into a deliverable report (Markdown + HTML) under <workspace>/reports/ — grouped by evidence tier (suspected -> triggered -> full chain -> impact proven), severity-sorted, contract six-field sections, explicit evidence-missing badges, per-mode stage-gate consistency check before assembly, and evidence-index registration. Zero new runtime dependencies (template-string HTML).",
+	"keywords": [
+		"deepseek",
+		"deepseek-harness",
+		"dsh-plugin",
+		"dsh-bundle",
+		"report",
+		"redteam",
+		"deliverable"
+	],
+	"type": "module",
+	"main": "./lib/index.js",
+	"exports": {
+		".": "./lib/index.js",
+		"./package.json": "./package.json"
+	},
+	"engines": {
+		"dsh": "^0.1.0-rc.6 || ^0.1.1-rc.0 || ^0.2.0-rc.0 || ^0.2.1-rc.0 || ^0.2.2-rc.5 || ^0.3.0-rc.1"
+	},
+	"peerDependencies": {
+		"@deepseek-ai/dsh-tools": "^0.1.0-rc.6 || ^0.1.1-rc.0 || ^0.2.0-rc.0 || ^0.2.1-rc.0 || ^0.2.2-rc.5 || ^0.3.0-rc.1",
+		"@dsh-external/dsh-redteam-results": "*",
+		"@dsh-external/dsh-sec-enforce": "*"
+	},
+	"license": "MIT",
+	"author": "SeaOf0",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/SeaOf0/dsh-redteam-model.git"
+	},
+	"dsh": {
+		"bundle": {
+			"patch": "./cordis.patch.yml"
+		}
+	}
+}

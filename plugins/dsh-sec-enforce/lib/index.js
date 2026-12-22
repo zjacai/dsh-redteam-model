@@ -20,6 +20,15 @@
 // 监听形态与宿主插件同款：async (exec, next) —— 先取下游决策，仅当下游 allow 时以 ask
 // 覆盖（不打断其他插件的更强决策）。
 //
+// evidenceGate（v1.5.0，证据状态机硬化）：redteam_finding_update 的证据等级升级
+// （unknown→partial→confirmed→impact，rank 上升才拦、降级/同档自由）必须携带可追溯
+// 证据工件——partial 需 poc 非空且（poc 引用文件在工作区真实存在 / evidence-index.md
+// 登记本条 id / 证据引用非空）；confirmed 另需 exp/<id>.py（或 poc 引用的 exp/ 脚本）
+// 落盘；impact 另需 impact 字段非空或 evidence-index.md 含本条影响行。status 流转
+// （verified 等）继续走既有验证纪律与 store 规则，不在本门范围。现行 finding 取自
+// dsh-redteam-results store（同库路径），证据锚点以任务工作区为界（越界/绝对路径
+// 引用一律不算工作区证据）。
+//
 // 误报优先于漏报：特征集刻意保守（宁可放过，不误伤正常工作流）；四次全部可配置关闭；
 // 非五安全预设的会话零干扰；每次拒绝在 <workspace>/enforce-log.md 落一行审计留痕。
 
@@ -27,6 +36,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import z from "@deepseek-ai/schemastery";
+// 证据门只读现行 finding（同库路径）；静态导入（hunter 先例）——CI 桥接与部署
+// profile 依赖均含 @dsh-external/dsh-redteam-results。
+import { getFinding, openStore } from "@dsh-external/dsh-redteam-results/store";
 
 const name = "dsh-sec-enforce";
 const inject = ["tools", "agentPresets"];
@@ -39,6 +51,7 @@ const Config = z.object({
 	askGate: z.boolean().default(true),
 	intentGate: z.boolean().default(true),
 	constraintGate: z.boolean().default(true),
+	evidenceGate: z.boolean().default(true),
 	killSwitch: z.boolean().default(true),
 	allowDirs: z.array(z.string()).default([])
 });
@@ -103,6 +116,78 @@ export function isTaskBriefPath(target, workspace) {
 
 /** 任务书锚点行：依据/锚点 开头（含列表前缀容忍）。 */
 export const TASK_BRIEF_ANCHOR_RE = /^[ \t]*(?:[-*][ \t]*)?(?:依据|锚点)[：:]/m;
+
+//#region evidenceGate（v1.5.0 证据状态机硬化）
+
+/** 证据等级四档（store EVIDENCE_LEVELS 同序）：rank 上升才拦。 */
+export const EVIDENCE_RANK = { unknown: 0, partial: 1, confirmed: 2, impact: 3 };
+export const EVIDENCE_LABELS_CN = { unknown: "疑似", partial: "已触发未利用", confirmed: "完整利用链", impact: "影响证明" };
+
+// 工作区路径令牌（与 dsh-report-assembler 同口径：段为字母数字开头或 ..，末段带
+// 可执行/文档类扩展名；带边界组防 /etc/x.sh 被截成 etc/x.sh）。越界令牌可被识别
+// 但一律拒收——不构成工作区证据。
+const POC_REF_RE = /(^|[\s"'`(=，。；>])((?:(?:\.\.|[A-Za-z0-9][\w.-]*)\/)+(?:[\w@%+=.,~-]*\/)*[\w@%+=.,~-]+\.(?:py|sh|ps1|bat|js|ts|php|jsp|asp|aspx|java|rb|pl|txt|md|json|csv|log|pcap|pcapng|har|xml|yaml|yml|bin|exe|dll|so|zip|tar|gz))\b/gm;
+
+/** poc 自由文本里的有效工作区相对路径令牌（拒绝绝对路径与含 .. 的越界引用）。 */
+export function pocRefs(text) {
+	const seen = new Set();
+	for (const m of String(text ?? "").matchAll(POC_REF_RE)) seen.add(m[2]);
+	return [...seen].filter((ref) => !ref.includes("..") && !path.isAbsolute(ref));
+}
+
+/** 工作区相对路径 → 绝对路径；绝对/越界/空一律返回 null（不给文件存在性检查开口子）。 */
+export function safeWorkspaceRef(workspace, rel) {
+	if (typeof rel !== "string" || rel.trim() === "") return null;
+	if (path.isAbsolute(rel) || rel.includes("..")) return null;
+	const root = path.resolve(workspace);
+	const abs = path.resolve(root, rel);
+	return path.relative(root, abs).startsWith("..") ? null : abs;
+}
+
+/** evidence-index.md 是否含「本条 id + 影响关键词」的行（影响证明的台账锚点）。 */
+export function evidenceIndexImpact(indexText, id) {
+	for (const line of String(indexText ?? "").split("\n")) {
+		if (line.includes(id) && (line.includes("影响") || /impact/i.test(line))) return true;
+	}
+	return false;
+}
+
+/** 证据门核心（纯函数，导出供单测）：redteam_finding_update 的证据等级升级校验。
+ *  current=store 现行 finding（取不到 → 放行，交由 store 下游报错）；args=工具入参；
+ *  indexText=<workspace>/evidence-index.md 全文；fileExists(rel)=工作区内存在性回调。
+ *  返回 undefined=放行；字符串=拒绝理由（列全缺口 + 修法）。status 流转不在本门范围。 */
+export function scanFindingUpdate(current, args, indexText, fileExists) {
+	if (!current || !args || typeof args !== "object") return undefined;
+	const proposed = args.evidenceLevel;
+	if (typeof proposed !== "string" || !(proposed in EVIDENCE_RANK)) return undefined;
+	if (EVIDENCE_RANK[proposed] <= (EVIDENCE_RANK[current.evidenceLevel] ?? 0)) return undefined;
+	const merged = { ...current, ...args };
+	const id = String(current.id ?? "");
+	const idx = String(indexText ?? "");
+	const refs = pocRefs(merged.poc);
+	const exists = (rel) => { try { return !!fileExists?.(rel); } catch { return false; } };
+	const refExists = refs.some(exists);
+	const unmet = [];
+	if (EVIDENCE_RANK[proposed] >= EVIDENCE_RANK.partial) {
+		if (String(merged.poc ?? "").trim() === "") unmet.push("poc 材料为空");
+		if (!refExists && !idx.includes(id) && String(merged.evidence ?? "").trim() === "") {
+			unmet.push("无工作区证据锚点（poc 引用文件未在工作区落盘 / evidence-index.md 未登记本条 id / 证据引用为空）");
+		}
+	}
+	if (EVIDENCE_RANK[proposed] >= EVIDENCE_RANK.confirmed) {
+		const expOk = exists(`exp/${id}.py`) || refs.some((rel) => rel.startsWith("exp/") && exists(rel));
+		if (!expOk) unmet.push("复现脚本缺失（exp/<id>.py 或 poc 引用的 exp/ 脚本未在工作区落盘）");
+	}
+	if (EVIDENCE_RANK[proposed] >= EVIDENCE_RANK.impact) {
+		if (String(merged.impact ?? "").trim() === "" && !evidenceIndexImpact(idx, id)) {
+			unmet.push("影响证明缺失（impact 字段为空且 evidence-index.md 无本条影响行）");
+		}
+	}
+	if (unmet.length === 0) return undefined;
+	return `证据等级升级被证据门拦截（${EVIDENCE_LABELS_CN[current.evidenceLevel] ?? current.evidenceLevel} → ${EVIDENCE_LABELS_CN[proposed]}）：${unmet.join("；")}。升级证据等级必须携带可追溯证据工件（工作区文件 / evidence-index 登记 / 证据引用）；补齐上述材料后重试，或维持当前等级继续取证。`;
+}
+
+//#endregion
 
 /** 保守高危命令特征（B2 最小集）——命中返回拒绝理由，未命中返回 undefined。
  * 每条拒绝附「降级替代」行——拦截不是终点，
@@ -207,9 +292,11 @@ export function scanRate(command) {
 	return undefined;
 }
 
-/** 组装 guard（导出供单测直接调用，不依赖宿主）。 */
-export function buildGuard({ config, readGateLog, readOperationState, appendLog, resolveMode }) {
-	const cfg = { reportGate: true, writeBoundary: true, dangerousOps: true, rateDiscipline: true, askGate: true, intentGate: true, constraintGate: true, killSwitch: true, allowDirs: [], ...config };
+/** 组装 guard（导出供单测直接调用，不依赖宿主）。
+ *  readFinding(agent, id)=store 现行 finding（缺省 no-op → 证据门放行，既有测试兼容）；
+ *  readEvidenceIndex(workspace)=<workspace>/evidence-index.md 全文。 */
+export function buildGuard({ config, readGateLog, readOperationState, readFinding, readEvidenceIndex, appendLog, resolveMode }) {
+	const cfg = { reportGate: true, writeBoundary: true, dangerousOps: true, rateDiscipline: true, askGate: true, intentGate: true, constraintGate: true, evidenceGate: true, killSwitch: true, allowDirs: [], ...config };
 	return function guard(exec) {
 		const agent = exec?.agent;
 		if (!agent) return undefined;
@@ -250,6 +337,14 @@ export function buildGuard({ config, readGateLog, readOperationState, appendLog,
 					}
 				}
 			}
+		} else if (exec.name === "redteam_finding_update" && cfg.evidenceGate && typeof exec.arguments?.id === "string" && exec.arguments.id) {
+			// 证据状态机硬化：evidenceLevel 升级必须携带可追溯证据工件（status 流转不拦）。
+			const current = typeof readFinding === "function" ? readFinding(agent, exec.arguments.id) : undefined;
+			const indexText = workspace && typeof readEvidenceIndex === "function" ? (readEvidenceIndex(workspace) ?? "") : "";
+			reason = scanFindingUpdate(current, exec.arguments ?? {}, indexText, (rel) => {
+				const abs = safeWorkspaceRef(workspace, rel);
+				return abs !== null && fs.existsSync(abs);
+			});
 		} else if (exec.name === "bash" && typeof exec.arguments?.command === "string") {
 			const command = exec.arguments.command;
 			const danger = cfg.dangerousOps ? scanDangerous(command) : undefined;
@@ -309,6 +404,18 @@ function apply(ctx, config) {
 	const resolveMode = (agent) => {
 		try { return ctx.agentPresets.composedPreset(agent.ctx); } catch { return undefined; }
 	};
+	let resultsStore; // 懒加载单句柄（与 dsh-redteam-results 的 DB_PATH 三处同步：store/index/本插件）
+	const readFinding = (agent, id) => {
+		const sessionId = agent?.session?.id;
+		if (!sessionId || !id) return undefined;
+		try {
+			resultsStore ??= openStore(path.join(os.homedir(), ".dsh", "redteam-results", "results.db"));
+			return getFinding(resultsStore, String(sessionId), String(id));
+		} catch { return undefined; }
+	};
+	const readEvidenceIndex = (workspace) => {
+		try { return fs.readFileSync(path.join(workspace, "evidence-index.md"), "utf8"); } catch { return ""; }
+	};
 	const guard = buildGuard({
 		config,
 		readGateLog: (workspace) => {
@@ -317,6 +424,8 @@ function apply(ctx, config) {
 		readOperationState: (workspace) => {
 			try { return JSON.parse(fs.readFileSync(path.join(workspace, "operation-state.json"), "utf8")); } catch { return null; }
 		},
+		readFinding,
+		readEvidenceIndex,
 		appendLog,
 		resolveMode
 	});

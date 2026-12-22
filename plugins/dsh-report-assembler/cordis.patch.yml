@@ -1,0 +1,7 @@
+# dsh-report-assembler — 成果报告装配器。宿主平面（全模式可见）：会话调用
+# report_assemble 即把登记 findings 装配为 reports/report.md + report.html
+# 并登记 evidence-index「报告产物」节；有 findings 的板先查报告门一致性
+# （复用 dsh-sec-enforce 的 REPORT_GATE + gateLogHasPass），未过门不装配并注明。
+- insert:
+    - id: dsh-report-assembler
+      name: '@dsh-external/dsh-report-assembler'

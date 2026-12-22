@@ -66,6 +66,7 @@
 | `dsh-scanner-tools` | 本机扫描器封装：nuclei/httpx/ffuf + 声明式注册表十三工具（nmap·masscan·subfinder·gau·whatweb·wafw00f·dirsearch·sqlmap·nikto·hydra·impacket·netexec·crackmapexec）——六节点工具调用阶梯（本机→MCP→已装替代→MCP 备选→询问安装→脚本）、保守默认+显式覆盖留痕、防盲打登记、全文落盘+预览封顶+连续失败熔断 |
 | `dsh-semgrep-audit` | `semgrep_scan` 工具：本机 semgrep 封装 + 预设离线规则集自动定位（java 自建 / php / oss 三层），命中双写 `scan-reconcile.md`/`.csv` 对账（命中≠漏洞，复核补链后经成果登记升格），检测制绝不自动装、`--metrics=off` 离线、产物只落任务工作区 |
 | `dsh-webshell-mgr` | webshell 管理：webshell 生成器→ 协议自动识别连接→ 命令执行/文件管理/数据库操作/载荷插件体系，操作台账审计；攻防评估模式立足点作战节方法论接线 |
+| `dsh-report-assembler` | 成果报告装配器：`report_assemble` 一条命令把登记 findings 装配为 `reports/report.md` + `report.html` 交付报告（证据等级分组疑似→影响证明、组内严重度排序、六字段契约缺项标「缺失」、证据缺失/复现脚本缺失徽标、单条损坏容错清单），装配前复用报告门做门一致性检查（未过门的板不装配并注明），产物登记进 evidence-index「报告产物」节 |
 
 ## 安装
 
@@ -84,7 +85,7 @@ dsh plugin --profile web add github:zjacai/dsh-redteam-model
 打开 dsh web 设置页 → **Redteam Manager**，即可：
 
 - 一键部署十个安全模式（空目录使用整体链接；已有实体 `.agent-presets` 时写入管理器持有的实体副本），也可在模式页一键卸载全部模式（只移除整体链接或管理器持有的实体副本，自带的无关预设与源码树不动）；
-- 安装 / 更新 / 卸载十七个运行时插件；
+- 安装 / 更新 / 卸载十八个运行时插件；
 - 查看操作进度与失败原因；最近 50 条记录按 profile 保留，重启时未完成任务会标记为中断失败。
 
 模式复制状态刷新页面即可更新；宿主平面插件安装 / 卸载以及管理器自身更新后需**重启 dsh web** 生效。
@@ -169,7 +170,7 @@ dsh-redteam-model/
 │       ├── skills/           # playbook 等模式技能
 │       └── refs/             # 知识库（README.md 全量索引，零本机路径）
 ├── shared/skills/            # 十预设共享技能（生态协作/独立复核/治理/边界）
-├── plugins/                  # 十七个运行时插件（各自含 lib/ 测试/README）
+├── plugins/                  # 十八个运行时插件（各自含 lib/ 测试/README）
 └── deploy/                   # 一键部署 CLI（deploy.mjs / verify-deployment.mjs / check-sources.mjs / DEPLOY.md）
 ```
 

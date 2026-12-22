@@ -9,13 +9,14 @@ import path from "node:path";
 // （app-boot 的行为）。严格不过、宽松才过的范围写法（* / >= 交叉元组）就是事故类。
 export const KNOWN_HOST_VERSIONS = ["0.2.1-rc.3", "0.2.2-rc.5", "0.3.0-rc.2"];
 
-// 与 deploy.mjs PLUGINS 保持一致（hostPlane: true 的 15 个）+ 根 bundle。
+// 与 deploy.mjs PLUGINS 保持一致（hostPlane: true 的 16 个）+ 根 bundle。
 // doctor 独立成文件，复制清单换取零依赖（改插件清单时两处需同步）。
 export const HOST_PLUGINS = [
 	"dsh-stage-gate", "dsh-attack-atlas", "dsh-session-pulse", "dsh-mcp-studio",
 	"dsh-product-subagents", "dsh-route-boost", "dsh-campaign-memory",
 	"dsh-refusal-guard", "dsh-sec-enforce", "dsh-redteam-results", "dsh-hunter",
-	"dsh-mode-group", "dsh-webshell-mgr", "dsh-auto-advance", "dsh-trace-vault"
+	"dsh-mode-group", "dsh-webshell-mgr", "dsh-auto-advance", "dsh-trace-vault",
+	"dsh-report-assembler"
 ];
 
 function existsAny(p) { try { fs.lstatSync(p); return true; } catch { return false; } }
